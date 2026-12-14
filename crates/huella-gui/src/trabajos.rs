@@ -84,12 +84,17 @@ pub fn abrir_proyecto(ctx: &egui::Context, ruta: PathBuf) -> Trabajo<Result<Proy
 pub enum Etapa {
     Leer,
     Buscar,
+    Web,
     Comparar,
     Reporte,
 }
 
 pub enum MsgAnalisis {
     Etapa(Etapa),
+    /// Cómo va la búsqueda web.
+    Web(String),
+    /// Algo que conviene saber, pero no detiene el análisis.
+    Aviso(String),
     Listo(Box<Proyecto>),
     Error(String),
 }
@@ -102,6 +107,8 @@ pub struct Pedido {
     pub motor: Configuracion,
     pub exclusiones: Exclusiones,
     pub max_fuentes: usize,
+    /// Búsqueda web: el corpus donde guardar búsquedas y páginas, y las opciones.
+    pub web: Option<(PathBuf, huella_web::Opciones)>,
 }
 
 pub fn analizar(ctx: &egui::Context, pedido: Pedido) -> Trabajo<MsgAnalisis> {
@@ -135,6 +142,27 @@ fn analizar_en_hilo(p: Pedido, a: &Aviso<MsgAnalisis>) -> Result<Proyecto, Strin
             }
         }
     }
+    if corpus.is_empty() && p.web.is_none() {
+        return Err(
+            "No hay fuentes para comparar: arma el corpus o elige una carpeta con fuentes."
+                .to_owned(),
+        );
+    }
+    let mut analisis = corpus.analizar(&p.documento);
+    if let Some((base, opciones)) = &p.web {
+        a.enviar(MsgAnalisis::Etapa(Etapa::Web));
+        match buscar_en_web(base, &p.documento, &analisis, opciones, a) {
+            Ok(fuentes) => {
+                if huella_web::ampliar(&mut corpus, fuentes) > 0 {
+                    a.enviar(MsgAnalisis::Etapa(Etapa::Comparar));
+                    analisis = corpus.analizar(&p.documento);
+                }
+            }
+            Err(e) => a.enviar(MsgAnalisis::Aviso(format!(
+                "No se pudo buscar en la web: {e}. El reporte solo usa el corpus."
+            ))),
+        }
+    }
     if corpus.is_empty() {
         return Err(
             "No hay fuentes para comparar: arma el corpus o elige una carpeta con fuentes."
@@ -142,7 +170,6 @@ fn analizar_en_hilo(p: Pedido, a: &Aviso<MsgAnalisis>) -> Result<Proyecto, Strin
         );
     }
     a.enviar(MsgAnalisis::Etapa(Etapa::Comparar));
-    let analisis = corpus.analizar(&p.documento);
     a.enviar(MsgAnalisis::Etapa(Etapa::Reporte));
     Ok(Proyecto::nuevo(
         &p.archivo,
@@ -151,6 +178,71 @@ fn analizar_en_hilo(p: Pedido, a: &Aviso<MsgAnalisis>) -> Result<Proyecto, Strin
         analisis,
         p.exclusiones,
     ))
+}
+
+fn buscar_en_web(
+    base: &std::path::Path,
+    documento: &Documento,
+    analisis: &huella_motor::Analisis,
+    opciones: &huella_web::Opciones,
+    a: &Aviso<MsgAnalisis>,
+) -> Result<Vec<(MetaFuente, String)>, String> {
+    use huella_web::Evento;
+    if let Some(c) = base.parent() {
+        std::fs::create_dir_all(c).map_err(|e| e.to_string())?;
+    }
+    let almacen = Almacen::abrir(base).map_err(|e| e.to_string())?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let tx = a.tx.clone();
+    let ctx = a.ctx.clone();
+    let paginas = std::sync::atomic::AtomicUsize::new(0);
+    let total_paginas = std::sync::atomic::AtomicUsize::new(0);
+    let aviso = move |e: Evento| {
+        use std::sync::atomic::Ordering::Relaxed;
+        let texto = match e {
+            Evento::Frases(n) => format!("{n} frases para buscar"),
+            Evento::Busqueda { hechas, total, .. } => format!("Búsqueda {hechas} de {total}"),
+            Evento::Paginas(n) => {
+                total_paginas.store(n, Relaxed);
+                format!("Leyendo {n} páginas encontradas")
+            }
+            Evento::Pagina { .. } => {
+                let n = paginas.fetch_add(1, Relaxed) + 1;
+                format!("Página {n} de {}", total_paginas.load(Relaxed))
+            }
+        };
+        let _ = tx.send(MsgAnalisis::Web(texto));
+        ctx.request_repaint();
+    };
+    let informe = runtime
+        .block_on(huella_web::buscar(
+            &almacen, documento, analisis, opciones, &aviso,
+        ))
+        .map_err(|e| e.to_string())?;
+    if let Some(e) = &informe.error {
+        a.enviar(MsgAnalisis::Aviso(format!("Búsqueda web incompleta: {e}")));
+    }
+    Ok(informe.fuentes)
+}
+
+/// Prueba la conexión con SearXNG: cuántos resultados da una búsqueda de prueba.
+pub fn probar_searxng(ctx: &egui::Context, url: String) -> Trabajo<Result<usize, String>> {
+    Trabajo::lanzar(ctx, move |a| {
+        let r = (|| {
+            let buscador = huella_web::SearXng::new(&url).map_err(|e| e.to_string())?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())?;
+            runtime
+                .block_on(buscador.probar())
+                .map_err(|e| e.to_string())
+        })();
+        a.enviar(r);
+    })
 }
 
 // ---------------------------------------------------------------------------------------

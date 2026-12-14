@@ -49,6 +49,8 @@ enum Comando {
         /// Cómo extraer el texto de los PDF.
         #[arg(long, value_enum, default_value_t = Pdf::Auto)]
         motor_pdf: Pdf,
+        #[command(flatten)]
+        web: ArgsWeb,
     },
     /// Abre un análisis guardado (.huella) y lo muestra o exporta.
     Abrir {
@@ -176,6 +178,40 @@ struct ArgsCalibrar {
     motor_pdf: Pdf,
 }
 
+/// Búsqueda web de las frases que el corpus no explica.
+#[derive(Debug, clap::Args)]
+struct ArgsWeb {
+    /// Busca también en la web (necesita una instancia de SearXNG; ver herramientas/searxng).
+    #[arg(long)]
+    web: bool,
+    /// Dirección de SearXNG (por defecto, HUELLA_SEARXNG o http://localhost:8888).
+    #[arg(long, value_name = "URL")]
+    searxng: Option<String>,
+    /// Frases que se buscan como mucho.
+    #[arg(long, default_value_t = 40, value_name = "N")]
+    max_frases: usize,
+    /// Páginas que se descargan como mucho.
+    #[arg(long, default_value_t = 20, value_name = "N")]
+    max_paginas: usize,
+}
+
+impl ArgsWeb {
+    fn opciones(&self, motor_pdf: huella_texto::MotorPdf) -> Option<huella_web::Opciones> {
+        self.web.then(|| {
+            let mut o = huella_web::Opciones {
+                max_frases: self.max_frases,
+                max_paginas: self.max_paginas,
+                motor_pdf,
+                ..huella_web::Opciones::default()
+            };
+            if let Some(u) = &self.searxng {
+                o.searxng.clone_from(u);
+            }
+            o
+        })
+    }
+}
+
 #[derive(Debug, Args)]
 struct ArgsExclusiones {
     /// No contar el texto entre comillas ni las citas en bloque.
@@ -279,12 +315,14 @@ fn main() -> ExitCode {
             guardar,
             motor_pdf,
             max_fuentes,
+            web,
         } => analizar::analizar(
             &documento,
             &analizar::destino(&contra),
             motor_pdf.opciones(),
             exclusiones.exclusiones(),
             max_fuentes,
+            web.opciones(motor_pdf.opciones().motor_pdf),
         )
         .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
         Comando::Calibrar(args) => calibrar_accion(&args),

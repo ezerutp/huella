@@ -5,8 +5,8 @@ Verificador de similitud académica **libre, gratuito y local**, escrito en Rust
 Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
 
 > **Estado:** en desarrollo. Ya se puede armar el corpus, analizar un documento y ver el reporte
-> desde la aplicación de escritorio o la línea de comandos; la búsqueda web y el asistente IA
-> llegan después.
+> desde la aplicación de escritorio o la línea de comandos, con búsqueda web opcional; el
+> asistente IA llega después.
 
 ## Qué hará
 
@@ -14,7 +14,7 @@ Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tes
 - **Reporte resaltado** por fuente, con vista lado a lado de cada coincidencia.
 - **Exclusiones** configurables: citas, bibliografía y coincidencias menores a *N* palabras.
 - **Posibles paráfrasis**, detectadas con un modelo local, como indicador aparte del índice.
-- **Búsqueda web** opcional de frases poco comunes (SearXNG).
+- **Búsqueda web** opcional de frases poco comunes, con tu propia instancia de SearXNG.
 - **Asistente opcional** compatible con la API de OpenAI (DeepSeek por defecto) que explica el reporte y orienta la reescritura. Solo envía los fragmentos marcados y solo si el usuario lo activa.
 - Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
 
@@ -46,7 +46,7 @@ En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-des
 
 - **Analizar:** arrastra tu documento (DOCX, PDF con texto o TXT) o haz clic para elegirlo, revisa
   las exclusiones (citas, bibliografía, carátula, coincidencias cortas) y pulsa *Analizar documento*.
-  Puedes sumar una carpeta con tus propias fuentes además del corpus.
+  Puedes sumar una carpeta con tus propias fuentes además del corpus y activar la *búsqueda web*.
 - **Reporte:** el texto con cada coincidencia resaltada y numerada por fuente. Al hacer clic en
   una se abre la comparación lado a lado con el texto de la fuente. A la derecha están el índice,
   el estimado de Turnitin (si calibraste), el reparto por tipo de fuente, un simulador de
@@ -55,8 +55,8 @@ En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-des
 - **Corpus:** cuántos documentos tienes, el estado de cada repositorio y los trabajos en segundo
   plano. *Actualizar corpus* cosecha lo nuevo (se puede pausar, reanudar o detener) y *Añadir
   fuentes* indexa los documentos de una carpeta.
-- **Ajustes:** los parámetros del motor, la calibración contra Turnitin y dónde se guardan el
-  corpus y los análisis.
+- **Ajustes:** los parámetros del motor, la calibración contra Turnitin, la búsqueda web
+  (dirección de SearXNG, con un botón para probarla) y dónde se guardan el corpus y los análisis.
 
 Cada análisis se guarda solo como `.huella` y aparece en *Recientes*, en la barra lateral. Un
 `.huella` también se abre arrastrándolo a la ventana, con *Abrir archivo .huella…* o pasándolo
@@ -139,6 +139,42 @@ huella abrir analisis.huella --recomendadas --html reporte.html
 
 Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
 extractor interno (`--motor-pdf interno`).
+
+### Búsqueda web
+
+Lo que no está en los repositorios (Slideshare, Scribd, Docplayer, blogs, páginas de UGEL) se
+busca en la web:
+
+1. Huella elige hasta 40 frases del documento que el corpus no explica, repartidas por todo el
+   texto. Da prioridad a las citas textuales y a las oraciones de párrafos que ya tienen
+   coincidencias, porque las oraciones propias del estudiante no están en ninguna parte.
+2. Busca cada frase entre comillas en tu propia instancia de [SearXNG](https://docs.searxng.org/).
+   Solo se envían esas frases, nunca el documento. Las búsquedas quedan guardadas 30 días y no
+   se repiten.
+3. Descarga las páginas que contienen más frases y las guarda en el corpus como fuentes de tipo
+   Internet. Usa el mismo cliente que la cosecha: respeta `robots.txt` y no intenta pasar las
+   verificaciones anti-robots.
+4. Compara otra vez con el motor exacto: la web solo propone candidatas, el índice sale de la
+   comparación palabra por palabra.
+
+Para levantar SearXNG en tu equipo (con Docker o Podman):
+
+```sh
+cd herramientas/searxng
+SEARXNG_SECRET=$(openssl rand -hex 32) docker compose up -d   # queda en http://localhost:8888
+```
+
+La configuración de `herramientas/searxng/settings.yml` activa la API JSON y deja los
+buscadores que respetan las comillas; Google, Qwant y DuckDuckGo suelen bloquear a SearXNG.
+
+```sh
+huella analizar proyecto.docx --web
+huella analizar proyecto.docx --web --searxng http://otra-maquina:8888 --max-frases 60
+```
+
+Otra dirección también se puede poner en `HUELLA_SEARXNG`. Las búsquedas usan buscadores
+gratuitos, así que no encuentran todo lo que encuentra Turnitin (que tiene su propio índice de
+la web), pero suman las fuentes web más visibles.
 
 ### Calibrar contra Turnitin
 

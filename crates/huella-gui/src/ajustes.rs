@@ -151,20 +151,100 @@ impl App {
         });
         ui.add_space(20.0);
 
-        ui.columns(2, |c| {
-            proximamente(
-                &mut c[0],
-                Icono::Ia,
-                "Asistente IA",
-                "Explicaciones y sugerencias para reescribir con DeepSeek. La clave se guardará en el llavero del sistema, nunca en un archivo.",
-            );
-            proximamente(
-                &mut c[1],
-                Icono::Web,
+        componentes::tarjeta().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            componentes::titulo_tarjeta(
+                ui,
                 "Búsqueda web",
-                "Buscar en internet las frases poco comunes del documento, sin enviar el texto completo.",
+                "Busca entre comillas las frases del documento que el corpus no explica y suma \
+                 al corpus las páginas que las contienen. Usa tu propia instancia de SearXNG \
+                 (guía en herramientas/searxng del repositorio); solo se envían esas frases.",
             );
+            ui.add_space(14.0);
+            let mut probar = false;
+            componentes::fila(
+                ui,
+                Some((Icono::Web, PRIMARIO)),
+                "Buscar en la web al analizar",
+                "También se puede activar en cada análisis",
+                |ui| {
+                    cambio |=
+                        componentes::interruptor(ui, &mut self.config.usar_web, true).changed();
+                },
+            );
+            ui.add_space(10.0);
+            componentes::fila(
+                ui,
+                None,
+                "Dirección de SearXNG",
+                "La instancia necesita el formato json activado",
+                |ui| {
+                    probar = componentes::boton_activo(
+                        ui,
+                        "Probar",
+                        Estilo::Secundario,
+                        None,
+                        self.prueba_web.is_none(),
+                    )
+                    .clicked();
+                    ui.add_space(8.0);
+                    cambio |= ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.config.searxng)
+                                .desired_width(260.0),
+                        )
+                        .lost_focus();
+                },
+            );
+            if probar {
+                self.resultado_prueba_web = None;
+                self.prueba_web = Some(crate::trabajos::probar_searxng(
+                    &ctx,
+                    self.config.searxng.clone(),
+                ));
+            }
+            if self.prueba_web.is_some() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tema::texto("Probando…", 12.5, TENUE));
+                });
+            } else if let Some(r) = &self.resultado_prueba_web {
+                let (texto, color) = match r {
+                    Ok(n) => (format!("Responde: {n} resultados de prueba."), tema::EXITO),
+                    Err(e) => (e.clone(), tema::ERROR),
+                };
+                ui.label(tema::texto(texto, 12.5, color));
+            }
+            ui.add_space(10.0);
+            let c = &mut self.config;
+            for (titulo, desc, valor, rango) in [
+                (
+                    "Frases por documento",
+                    "Más frases encuentran más páginas, pero tardan más",
+                    &mut c.max_frases,
+                    1..=200,
+                ),
+                (
+                    "Páginas que se descargan",
+                    "Las que contienen más frases del documento",
+                    &mut c.max_paginas,
+                    1..=100,
+                ),
+            ] {
+                componentes::fila(ui, None, titulo, desc, |ui| {
+                    cambio |= ui.add(egui::DragValue::new(valor).range(rango)).changed();
+                });
+                ui.add_space(10.0);
+            }
         });
+        ui.add_space(20.0);
+
+        proximamente(
+            ui,
+            Icono::Ia,
+            "Asistente IA",
+            "Explicaciones y sugerencias para reescribir con DeepSeek. La clave se guardará en el llavero del sistema, nunca en un archivo.",
+        );
 
         if cambio {
             self.guardar_config(&ctx);

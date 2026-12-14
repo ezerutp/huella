@@ -227,12 +227,19 @@ impl App {
                     cambio = true;
                 }
                 ui.add_space(10.0);
+                let desc_web = format!(
+                    "Frases poco comunes del texto, con SearXNG en {}",
+                    self.config.searxng
+                );
+                cambio |= componentes::fila(
+                    ui,
+                    Some((Icono::Web, PRIMARIO)),
+                    "Búsqueda web",
+                    &desc_web,
+                    |ui| componentes::interruptor(ui, &mut self.config.usar_web, true).changed(),
+                );
+                ui.add_space(10.0);
                 for (icono, titulo, desc) in [
-                    (
-                        Icono::Web,
-                        "Búsqueda web",
-                        "Frases poco comunes en internet · próximamente",
-                    ),
                     (
                         Icono::Parafrasis,
                         "Detectar paráfrasis",
@@ -343,7 +350,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let analizando = self.analisis.is_some();
         let hay_fuentes = (self.config.usar_corpus && self.corpus.is_some())
-            || self.config.carpeta_fuentes.is_some();
+            || self.config.carpeta_fuentes.is_some()
+            || self.config.usar_web;
         let mut lanzar = false;
         componentes::tarjeta()
             .inner_margin(egui::Margin::symmetric(24, 18))
@@ -352,12 +360,15 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 230.0);
-                        let etapas = [
+                        let mut etapas = vec![
                             (Etapa::Leer, "Leer documento"),
                             (Etapa::Buscar, "Buscar en las fuentes"),
                             (Etapa::Comparar, "Comparar"),
                             (Etapa::Reporte, "Reporte"),
                         ];
+                        if self.config.usar_web {
+                            etapas.insert(2, (Etapa::Web, "Buscar en la web"));
+                        }
                         let actual = self.etapa;
                         let leido = self.cargado.is_some();
                         ui.horizontal(|ui| {
@@ -383,7 +394,8 @@ impl App {
                         });
                         let fraccion = match (leido, actual) {
                             (_, Some(Etapa::Leer)) => 0.1,
-                            (_, Some(Etapa::Buscar)) => 0.35,
+                            (_, Some(Etapa::Buscar)) => 0.3,
+                            (_, Some(Etapa::Web)) => 0.5,
                             (_, Some(Etapa::Comparar)) => 0.7,
                             (_, Some(Etapa::Reporte)) => 0.95,
                             (true, None) => 0.25,
@@ -391,10 +403,16 @@ impl App {
                         };
                         ui.add_space(6.0);
                         componentes::barra(ui, fraccion, PRIMARIO, 6.0);
+                        if self.etapa == Some(Etapa::Web)
+                            && let Some(d) = &self.detalle_web
+                        {
+                            ui.add_space(4.0);
+                            ui.label(tema::texto(d, 12.5, TENUE));
+                        }
                         if !hay_fuentes {
                             ui.add_space(4.0);
                             ui.label(tema::texto(
-                                "Activa el corpus o elige una carpeta con fuentes para comparar.",
+                                "Activa el corpus, la búsqueda web o elige una carpeta con fuentes para comparar.",
                                 12.5,
                                 tema::AVISO,
                             ));
@@ -433,7 +451,9 @@ impl App {
             motor: self.config.motor(),
             exclusiones: self.config.exclusiones(),
             max_fuentes: self.config.max_fuentes,
+            web: self.config.web().map(|w| (self.config.ruta_corpus(), w)),
         };
+        self.detalle_web = None;
         self.etapa = Some(Etapa::Buscar);
         self.analisis = Some(trabajos::analizar(ctx, pedido));
     }

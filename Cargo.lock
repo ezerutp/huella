@@ -2089,6 +2089,7 @@ dependencies = [
  "huella-motor",
  "huella-reporte",
  "huella-texto",
+ "huella-web",
  "serde_json",
  "tokio",
 ]
@@ -2125,6 +2126,7 @@ dependencies = [
  "huella-motor",
  "huella-reporte",
  "huella-texto",
+ "huella-web",
  "rfd",
  "serde",
  "tokio",
@@ -2174,6 +2176,17 @@ dependencies = [
 [[package]]
 name = "huella-web"
 version = "0.1.0"
+dependencies = [
+ "huella-corpus",
+ "huella-motor",
+ "huella-texto",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
 
 [[package]]
 name = "hyper"

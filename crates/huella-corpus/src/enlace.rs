@@ -7,7 +7,7 @@
 use url::Url;
 
 /// El primer enlace a un PDF en la página, como URL absoluta.
-pub(crate) fn pdf_en_pagina(html: &str, base: &Url) -> Option<Url> {
+pub fn pdf_en_pagina(html: &str, base: &Url) -> Option<Url> {
     let absoluta = |href: &str| base.join(&decodificar(href)).ok();
     let mut enlaces = Vec::new();
     let mut resto = html;
