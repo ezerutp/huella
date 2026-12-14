@@ -14,6 +14,8 @@ Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tes
 - **Posibles paráfrasis**, confirmadas por un modelo de lenguaje por API (DeepSeek por defecto), como indicador aparte del índice.
 - **Búsqueda web** opcional de frases poco comunes, con tu propia instancia de SearXNG.
 - **Asistente IA opcional** (DeepSeek por defecto, o cualquier API compatible con la de OpenAI) que explica el reporte por secciones y orienta la revisión de cada fragmento, sin escribir por el estudiante. Solo envía los fragmentos que coinciden, y solo cuando el usuario lo pide.
+- **Escritura con IA (opcional):** el mismo modelo estima, párrafo por párrafo, si el cuerpo del documento parece escrito con IA; el porcentaje aparece aparte del índice y los párrafos marcados se ven en amarillo.
+- **Reescribir párrafos desde el reporte**, a mano o pidiendo una propuesta de paráfrasis al mismo modelo, que conserva las citas y avisa si todavía repite frases de una fuente. Después se reanaliza y se exporta una **copia del DOCX** con los párrafos cambiados y el formato de cada párrafo.
 - Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
 
 ## Límites
@@ -27,8 +29,16 @@ Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tes
   encuentra todo lo que encuentra el índice propio de Turnitin.
 - **La paráfrasis y el asistente pueden equivocarse.** Son alertas y orientación de un modelo
   de lenguaje, no un veredicto.
+- **Una paráfrasis no reemplaza a la cita.** La propuesta de la IA cambia la redacción y
+  conserva las referencias, pero si la idea es de un autor, va citada aunque se diga con otras
+  palabras. Revisa cada propuesta antes de usarla: el trabajo y su contenido son tuyos.
 - No está afiliado a ningún servicio comercial de detección de similitud ni reemplaza sus resultados.
-- No es un detector de texto generado por IA ni un parafraseador: no escribe por ti.
+- **La detección de escritura con IA es una estimación, no una prueba.** Ningún detector es
+  confiable: la redacción académica formal puede salir marcada aunque la haya escrito una
+  persona, y un texto de IA retocado puede pasar. No suma al índice y no coincide con el
+  indicador de IA de Turnitin.
+- La paráfrasis con IA es opcional, párrafo por párrafo y a pedido: nunca reescribe el
+  documento por su cuenta.
 
 ## Privacidad
 
@@ -36,7 +46,10 @@ Los documentos se procesan en tu computadora. El corpus se descarga solo para co
 
 Solo salen de tu equipo, y solo si activas cada opción: las frases que se buscan en la web
 (hacia tu propia instancia de SearXNG) y los fragmentos que coinciden, que se envían al modelo
-de lenguaje para la paráfrasis o el asistente. Nunca se envía el documento completo.
+de lenguaje para la paráfrasis o el asistente. Al pedir que la IA reescriba un párrafo se envían
+ese párrafo y el texto de sus fuentes. La detección de escritura con IA, si la pides, envía los
+párrafos del cuerpo (sin carátula, títulos, citas en bloque, bibliografía ni anexos); antes de
+enviarlos Huella dice cuántos son y a qué modelo van.
 
 ## Instalar
 
@@ -132,6 +145,19 @@ En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-des
   el estimado de Turnitin (si calibraste), el reparto por tipo de fuente, un simulador de
   exclusiones que recalcula sin volver a analizar y la lista de fuentes; al hacer clic en una,
   solo se resalta esa. *Exportar* guarda el reporte en HTML, PDF o `.huella`.
+- **Escritura con IA:** en el resumen, *Escritura con IA → Analizar* muestra qué se envía y,
+  al aceptar, el modelo evalúa cada párrafo del cuerpo (los de menos de 30 palabras no). Al
+  hacer clic en esa fila el documento muestra solo los párrafos marcados, en amarillo y con su
+  probabilidad; las marcas de las fuentes se ocultan para que no se mezclen. Al pasar el mouse
+  se ve el motivo, y al hacer clic se abre el párrafo para reescribirlo. Se guarda en el
+  `.huella`.
+- **Reescribir un párrafo:** en la comparación de una coincidencia, *Editar párrafo* abre el
+  párrafo para cambiarlo a mano y *Parafrasear con IA* pide además una propuesta al modelo, que
+  se puede corregir antes de aplicarla. Mientras escribes, Huella avisa si se perdió una cita
+  «(Autor, año)», si cambió una cita textual o si el texto todavía repite ocho o más palabras
+  seguidas de una fuente. Los párrafos cambiados se ven en verde hasta que *Reanalizar* calcula
+  el nuevo índice; *Exportar DOCX revisado* guarda una copia del documento original con esos
+  párrafos reemplazados (el original no se toca). Los cambios se guardan en el `.huella`.
 - **Corpus:** cuántos documentos tienes, el estado de cada repositorio y los trabajos en segundo
   plano. *Actualizar corpus* cosecha lo nuevo (se puede pausar, reanudar o detener) y *Añadir
   fuentes* indexa los documentos de una carpeta.

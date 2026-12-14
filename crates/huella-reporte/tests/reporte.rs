@@ -43,7 +43,26 @@ fn hay_coincidencias() {
 
 #[test]
 fn ida_y_vuelta_del_archivo() {
-    let p = proyecto();
+    let mut p = proyecto();
+    p.revision.original = Some("/tmp/documento.txt".into());
+    let documento = p.documento.clone();
+    p.revision.editar(
+        &documento,
+        1,
+        "Un párrafo reescrito.",
+        huella_reporte::revision::Autor::Ia,
+        1,
+    );
+    assert_eq!(p.revision.ediciones.len(), 1);
+    p.ia = Some(huella_reporte::deteccion::DeteccionIa {
+        modelo: "modelo".to_owned(),
+        creado: 1,
+        parrafos: vec![huella_reporte::deteccion::ParrafoIa {
+            bloque: 1,
+            probabilidad: 0.8,
+            motivo: "Conectores genéricos.".to_owned(),
+        }],
+    });
     let dir = std::env::temp_dir().join(format!("huella-prueba-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let ruta = dir.join("analisis.huella");

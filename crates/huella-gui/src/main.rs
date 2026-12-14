@@ -13,6 +13,7 @@ mod config;
 mod corpus;
 mod iconos;
 mod reporte;
+mod revisar;
 mod tema;
 mod trabajos;
 

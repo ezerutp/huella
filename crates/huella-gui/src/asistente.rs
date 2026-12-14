@@ -207,22 +207,9 @@ impl App {
                             if let Some(e) = error {
                                 self.avisar(ctx, format!("Algunas consultas fallaron: {e}"), true);
                             }
-                            let copia = self.reporte.as_mut().map(|r| {
+                            if let Some(r) = self.reporte.as_mut() {
                                 r.proyecto.asistente = Some(a);
-                                r.proyecto.clone()
-                            });
-                            match (copia, self.ruta_reporte.clone()) {
-                                (Some(p), Some(ruta)) => {
-                                    if let Err(e) = huella_reporte::guardar(&p, &ruta) {
-                                        self.avisar(
-                                            ctx,
-                                            format!("No se pudo guardar la respuesta: {e}"),
-                                            true,
-                                        );
-                                    }
-                                }
-                                (Some(p), None) => self.guardar_reciente(ctx, &p),
-                                _ => {}
+                                self.guardar_reporte(ctx);
                             }
                         }
                         Err(e) => self.avisar(ctx, format!("El asistente no respondió: {e}"), true),

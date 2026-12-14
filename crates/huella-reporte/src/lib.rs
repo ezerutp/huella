@@ -8,12 +8,14 @@
 mod archivo;
 pub mod asistente;
 pub mod calibracion;
+pub mod deteccion;
 mod error;
 pub mod html;
 mod iconos;
 mod metricas;
 pub mod pdf;
 mod resumen;
+pub mod revision;
 pub mod vista;
 
 use std::ops::Range;
@@ -81,6 +83,12 @@ pub struct Proyecto {
     /// Explicación y sugerencias del asistente IA, si se pidieron.
     #[serde(default)]
     pub asistente: Option<asistente::Asistente>,
+    /// Párrafos reescritos desde el reporte y ruta del documento original.
+    #[serde(default)]
+    pub revision: revision::Revision,
+    /// Detección de escritura con IA, si se pidió. No suma al índice.
+    #[serde(default)]
+    pub ia: Option<deteccion::DeteccionIa>,
 }
 
 impl Proyecto {
@@ -146,6 +154,8 @@ impl Proyecto {
             fragmentos,
             parafrasis: Vec::new(),
             asistente: None,
+            revision: revision::Revision::default(),
+            ia: None,
         }
     }
 

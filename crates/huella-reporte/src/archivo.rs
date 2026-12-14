@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use zip::write::SimpleFileOptions;
 
-use crate::{Error, Proyecto, Result};
+use crate::{Error, Proyecto, Result, revision};
 
 /// Versión actual del formato.
 pub const FORMATO: u32 = 1;
@@ -24,6 +24,10 @@ const FRAGMENTOS: &str = "fragmentos.json";
 const PARAFRASIS: &str = "parafrasis.json";
 /// Opcional: explicación y sugerencias del asistente.
 const ASISTENTE: &str = "asistente.json";
+/// Opcional: párrafos reescritos y ruta del documento original.
+const REVISION: &str = "revision.json";
+/// Opcional: detección de escritura con IA.
+const IA: &str = "ia.json";
 
 /// Guarda el proyecto en un archivo `.huella`.
 pub fn guardar(proyecto: &Proyecto, ruta: impl AsRef<Path>) -> Result<()> {
@@ -60,6 +64,12 @@ pub fn a_bytes(proyecto: &Proyecto) -> Result<Vec<u8>> {
     if let Some(a) = &proyecto.asistente {
         parte(ASISTENTE, a)?;
     }
+    if !proyecto.revision.vacia() {
+        parte(REVISION, &proyecto.revision)?;
+    }
+    if let Some(ia) = &proyecto.ia {
+        parte(IA, ia)?;
+    }
     zip.finish()?;
     Ok(buf.into_inner())
 }
@@ -84,6 +94,16 @@ pub fn desde_bytes(bytes: &[u8]) -> Result<Proyecto> {
         },
         asistente: if zip.index_for_name(ASISTENTE).is_some() {
             Some(leer(&mut zip, ASISTENTE)?)
+        } else {
+            None
+        },
+        revision: if zip.index_for_name(REVISION).is_some() {
+            leer(&mut zip, REVISION)?
+        } else {
+            revision::Revision::default()
+        },
+        ia: if zip.index_for_name(IA).is_some() {
+            Some(leer(&mut zip, IA)?)
         } else {
             None
         },
