@@ -1082,6 +1082,20 @@ impl Almacen {
         Ok(textos)
     }
 
+    /// Documentos por tipo (`tesis`, `articulo`, `local`…), de más a menos.
+    pub fn documentos_por_tipo(&self) -> Result<Vec<(String, u64)>> {
+        let con = self.con();
+        let mut q =
+            con.prepare("SELECT tipo, count(*) FROM documentos GROUP BY tipo ORDER BY 2 DESC")?;
+        let filas = q.query_map([], |f| Ok((f.get::<_, String>(0)?, f.get::<_, i64>(1)?)))?;
+        let mut res = Vec::new();
+        for fila in filas {
+            let (tipo, n) = fila?;
+            res.push((tipo, contar(n)));
+        }
+        Ok(res)
+    }
+
     /// Dominios de donde vienen los documentos del corpus (sin `www.`).
     pub fn dominios(&self) -> Result<std::collections::BTreeSet<String>> {
         let con = self.con();

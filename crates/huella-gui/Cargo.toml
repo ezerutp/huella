@@ -12,6 +12,18 @@ name = "huella-gui"
 path = "src/main.rs"
 
 [dependencies]
+dirs.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_extras.workspace = true
+huella-corpus.workspace = true
+huella-motor.workspace = true
+huella-reporte.workspace = true
+huella-texto.workspace = true
+rfd.workspace = true
+serde.workspace = true
+tokio.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true
