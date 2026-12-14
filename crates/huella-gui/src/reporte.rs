@@ -7,10 +7,16 @@ use huella_reporte::Proyecto;
 use huella_reporte::vista::{Pieza, Vista};
 use huella_texto::Clase;
 
-use crate::app::{App, Pantalla, hace};
+use crate::app::{App, Pantalla, ahora, hace};
 use crate::componentes::{self, Estilo};
 use crate::iconos::Icono;
-use crate::tema::{self, BORDE, PRIMARIO, SUAVE, TENUE, TEXTO};
+use crate::revisar::{self, Accion, Editor};
+use crate::tema::{self, BORDE, EXITO, EXITO_CLARO, PRIMARIO, SUAVE, TENUE, TEXTO};
+use crate::trabajos::{self, MsgIa, Trabajo};
+
+/// Amarillo de la escritura con IA: (fuerte, claro). No se usa para ninguna fuente.
+const IA_FUERTE: Color32 = Color32::from_rgb(0xC9, 0x8A, 0x00);
+const IA_CLARO: Color32 = Color32::from_rgb(0xFF, 0xF1, 0xA8);
 
 /// Límite de similitud que suelen pedir las universidades peruanas.
 const LIMITE: f64 = 25.0;
@@ -39,6 +45,21 @@ struct Estado {
     /// Índice sin exclusiones y con la configuración de Turnitin, recalculados al cambiar.
     sin_exclusiones: f64,
     como_turnitin: f64,
+    /// Párrafo que se está reescribiendo.
+    editor: Option<Editor>,
+    /// Pedir la propuesta de la IA en cuanto se abre el editor.
+    pedir_ia: bool,
+    /// Pedidos para la app, que se atienden al terminar de dibujar.
+    reanalizar: bool,
+    exportar_revisado: bool,
+    /// Mostrar solo la escritura con IA (en amarillo), sin las coincidencias.
+    modo_ia: bool,
+    /// Ventana de permiso antes de enviar los párrafos para la detección de IA.
+    confirmar_ia: Option<huella_ia::deteccion::Envio>,
+    lanzar_ia: bool,
+    trabajo_ia: Option<Trabajo<MsgIa>>,
+    /// Consultas hechas y total mientras corre la detección.
+    avance_ia: Option<(usize, usize)>,
 }
 
 impl Reporte {
@@ -61,6 +82,15 @@ impl Reporte {
                 exportar: false,
                 sin_exclusiones,
                 como_turnitin,
+                editor: None,
+                pedir_ia: false,
+                reanalizar: false,
+                exportar_revisado: false,
+                modo_ia: false,
+                confirmar_ia: None,
+                lanzar_ia: false,
+                trabajo_ia: None,
+                avance_ia: None,
             },
         }
     }
@@ -214,8 +244,117 @@ impl App {
         if estado.exportar {
             menu_exportar(&ctx, proyecto, estado, rect_exportar, &mut avisos);
         }
+
+        // Detección de escritura con IA.
+        let mut guardar = false;
+        if let Some(envio) = &estado.confirmar_ia {
+            let destino = format!("{} ({})", self.config.ia_modelo, self.config.ia_url);
+            match permiso_ia(&ctx, envio, &destino) {
+                Some(true) => estado.lanzar_ia = true,
+                Some(false) => estado.confirmar_ia = None,
+                None => {}
+            }
+        }
+        if std::mem::take(&mut estado.lanzar_ia)
+            && let Some(envio) = estado.confirmar_ia.take()
+        {
+            match self.config.cliente_ia() {
+                Ok(c) => {
+                    estado.avance_ia = Some((0, 1));
+                    estado.trabajo_ia = Some(trabajos::detectar_ia(&ctx, c, envio));
+                }
+                Err(e) => avisos.push((
+                    format!("Sin modelo de lenguaje: {e}. Configúralo en Ajustes."),
+                    true,
+                )),
+            }
+        }
+        if let Some(t) = &estado.trabajo_ia {
+            match t.recibir() {
+                None => {
+                    estado.trabajo_ia = None;
+                    estado.avance_ia = None;
+                }
+                Some(msgs) => {
+                    for m in msgs {
+                        match m {
+                            MsgIa::Avance(h, total) => estado.avance_ia = Some((h, total)),
+                            MsgIa::Listo(r) => {
+                                estado.trabajo_ia = None;
+                                estado.avance_ia = None;
+                                match r {
+                                    Ok((d, error)) => {
+                                        if let Some(e) = error {
+                                            avisos.push((
+                                                format!("Algunas consultas fallaron: {e}"),
+                                                true,
+                                            ));
+                                        }
+                                        proyecto.ia = Some(d);
+                                        estado.modo_ia = true;
+                                        estado.seleccion = None;
+                                        estado.filtro = None;
+                                        guardar = true;
+                                    }
+                                    Err(e) => avisos.push((
+                                        format!("No se pudo analizar la escritura con IA: {e}"),
+                                        true,
+                                    )),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Editor de párrafo.
+        if let Some(ed) = &mut estado.editor {
+            if std::mem::take(&mut estado.pedir_ia) {
+                ed.pedir(&ctx, self.config.cliente_ia());
+            }
+            let destino = format!("a {} ({})", self.config.ia_modelo, self.config.ia_url);
+            match ed.mostrar(&ctx, proyecto, &destino) {
+                Accion::Nada => {}
+                Accion::Cerrar => estado.editor = None,
+                Accion::PedirIa => ed.pedir(&ctx, self.config.cliente_ia()),
+                Accion::Aplicar(texto, autor) => {
+                    let bloque = ed.bloque;
+                    proyecto
+                        .revision
+                        .editar(&proyecto.documento, bloque, &texto, autor, ahora());
+                    estado.editor = None;
+                    estado.seleccion = None;
+                    guardar = true;
+                    let mensaje = if proyecto.revision.pendiente(&proyecto.documento, bloque) {
+                        "Párrafo cambiado. Reanaliza para ver el nuevo índice, o exporta el \
+                         documento revisado."
+                    } else {
+                        "Párrafo restaurado."
+                    };
+                    avisos.push((mensaje.to_owned(), false));
+                }
+            }
+        }
+        if std::mem::take(&mut estado.exportar_revisado)
+            && let Some(r) = revisar::exportar(proyecto)
+        {
+            guardar = true;
+            match r {
+                Ok(m) => avisos.push((m, false)),
+                Err(e) => avisos.push((format!("No se pudo exportar: {e}"), true)),
+            }
+        }
+        let reanalizar = std::mem::take(&mut estado.reanalizar);
+
         for (a, error) in avisos {
             self.avisar(&ctx, a, error);
+        }
+        if guardar {
+            self.guardar_reporte(&ctx);
+        }
+        if reanalizar {
+            self.reanalizar(&ctx);
         }
     }
 }
@@ -280,7 +419,16 @@ fn documento(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, alto: f32) {
                             }
                             ui.add_space(18.0);
                         }
-                        if let Some(f) = r.filtro {
+                        if r.modo_ia {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if componentes::enlace(ui, "Ver coincidencias", None, PRIMARIO)
+                                    .clicked()
+                                {
+                                    r.modo_ia = false;
+                                }
+                                ui.label(tema::texto("Solo escritura con IA", 13.0, IA_FUERTE));
+                            });
+                        } else if let Some(f) = r.filtro {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if componentes::enlace(ui, "Ver todas", None, PRIMARIO).clicked() {
                                     r.filtro = None;
@@ -294,6 +442,7 @@ fn documento(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, alto: f32) {
                         }
                     });
                     ui.add_space(8.0);
+                    banner_revision(ui, r, vista);
                 });
             ui.separator();
             let alto_comparacion = if r.seleccion.is_some() { 250.0 } else { 0.0 };
@@ -308,13 +457,334 @@ fn documento(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, alto: f32) {
                         .show(ui, |ui| match r.pestana {
                             Pestana::Documento => texto_resaltado(ui, r, vista),
                             Pestana::Secciones => secciones(ui, vista),
-                            Pestana::Parafrasis => parafrasis(ui, vista),
+                            Pestana::Parafrasis => parafrasis(ui, r, vista),
                         });
                 });
             if let Some(t) = r.seleccion {
                 comparacion(ui, r, vista, t);
             }
         });
+}
+
+/// Barra con los párrafos reescritos y las acciones para usarlos.
+fn banner_revision(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
+    let revision = &vista.proyecto.revision;
+    let n = revision.ediciones.len();
+    if n == 0 {
+        return;
+    }
+    let pendientes = revision.pendientes(&vista.proyecto.documento);
+    Frame::new()
+        .fill(EXITO_CLARO)
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            // Primero los enlaces, a la derecha; el texto ocupa lo que queda y se parte en
+            // líneas si no entra.
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let nombre = if vista.proyecto.documento.formato == huella_texto::Formato::Docx {
+                    "Exportar DOCX revisado"
+                } else {
+                    "Exportar texto revisado"
+                };
+                if componentes::enlace(ui, nombre, Some(Icono::Descargar), EXITO).clicked() {
+                    r.exportar_revisado = true;
+                }
+                if pendientes > 0 {
+                    ui.add_space(12.0);
+                    if componentes::enlace(ui, "Reanalizar", Some(Icono::Buscar), EXITO).clicked() {
+                        r.reanalizar = true;
+                    }
+                }
+                ui.add_space(12.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Icono::Check.imagen(EXITO, 16.0));
+                    let texto = match (n, pendientes) {
+                        (1, 0) => "1 párrafo revisado, ya analizado.".to_owned(),
+                        (_, 0) => format!("{n} párrafos revisados, ya analizados."),
+                        (1, _) => "1 párrafo revisado, sin reanalizar.".to_owned(),
+                        (_, p) if p == n => format!("{n} párrafos revisados, sin reanalizar."),
+                        (_, p) => format!("{n} párrafos revisados, {p} sin reanalizar."),
+                    };
+                    ui.add(egui::Label::new(tema::texto(texto, 13.0, EXITO)).wrap());
+                });
+            });
+        });
+    ui.add_space(8.0);
+}
+
+/// Un párrafo con cambios que el análisis todavía no incluye: el texto nuevo, sin resaltar.
+fn parrafo_revisado(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, b: usize) {
+    let revision = &vista.proyecto.revision;
+    let texto = revision.texto(&vista.proyecto.documento, b);
+    let ia = revision
+        .edicion(b)
+        .is_some_and(|e| e.autor == huella_reporte::revision::Autor::Ia);
+    let resp = Frame::new()
+        .fill(EXITO_CLARO.gamma_multiply(0.6))
+        .stroke(Stroke::new(1.0, EXITO_CLARO))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                componentes::pastilla(
+                    ui,
+                    if ia { "Revisado con IA" } else { "Revisado" },
+                    EXITO,
+                    EXITO_CLARO,
+                );
+                ui.label(tema::texto(
+                    "Sin reanalizar · clic para editar",
+                    12.0,
+                    TENUE,
+                ));
+            });
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(texto)
+                    .font(tema::fuente(15.0))
+                    .color(TEXTO)
+                    .line_height(Some(26.0)),
+            );
+        })
+        .response;
+    let resp = ui
+        .interact(
+            resp.rect,
+            ui.scope_id().with(("revisado", b)),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.clicked() {
+        r.editor = Some(Editor::nuevo(vista.proyecto, b));
+    }
+    ui.add_space(8.0);
+}
+
+/// Un párrafo en el modo de escritura con IA: amarillo si el modelo lo marcó, con su
+/// probabilidad; al hacer clic se abre para reescribirlo.
+fn parrafo_ia(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, b: usize, excluido: bool) {
+    let proyecto = vista.proyecto;
+    let bloque = &proyecto.documento.bloques[b];
+    let evaluado = proyecto.ia.as_ref().and_then(|d| d.parrafo(b));
+    let marcado = evaluado.filter(|p| p.marcado());
+    let normal = TextFormat {
+        font_id: tema::fuente(15.0),
+        color: if excluido || evaluado.is_none() {
+            TENUE
+        } else {
+            TEXTO
+        },
+        line_height: Some(26.0),
+        ..TextFormat::default()
+    };
+    let mut job = LayoutJob {
+        wrap: egui::text::TextWrapping {
+            max_width: ui.available_width(),
+            ..Default::default()
+        },
+        ..LayoutJob::default()
+    };
+    if let Some(p) = marcado {
+        job.append(
+            &format!("\u{2009}IA {:.0} %\u{2009}", p.probabilidad * 100.0),
+            0.0,
+            TextFormat {
+                font_id: tema::fuerte(10.5),
+                color: Color32::WHITE,
+                background: IA_FUERTE,
+                valign: Align::Center,
+                ..TextFormat::default()
+            },
+        );
+        job.append(
+            &bloque.texto,
+            4.0,
+            TextFormat {
+                background: IA_CLARO,
+                ..normal
+            },
+        );
+    } else {
+        job.append(&bloque.texto, 0.0, normal);
+    }
+    let galeria = ui.fonts_mut(|f| f.layout_job(job));
+    let (rect, resp) = ui.allocate_exact_size(galeria.size(), Sense::click());
+    ui.painter().galley(rect.min, galeria, TEXTO);
+    if let Some(p) = marcado {
+        let resp = resp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(format!(
+                "{}\n\nClic para reescribirlo. Es una estimación del modelo y puede equivocarse.",
+                if p.motivo.is_empty() {
+                    "El modelo no dio un motivo."
+                } else {
+                    p.motivo.as_str()
+                }
+            ));
+        if resp.clicked() {
+            r.editor = Some(Editor::nuevo(proyecto, b));
+        }
+    } else if let Some(p) = evaluado {
+        resp.on_hover_text(format!(
+            "Probabilidad de IA: {:.0} %. {}",
+            p.probabilidad * 100.0,
+            p.motivo
+        ));
+    }
+}
+
+/// Ventana de permiso para la detección de IA: `Some(true)` si se acepta, `Some(false)` si se
+/// cancela.
+fn permiso_ia(
+    ctx: &egui::Context,
+    envio: &huella_ia::deteccion::Envio,
+    destino: &str,
+) -> Option<bool> {
+    let mut decision = None;
+    let respuesta = egui::Modal::new(egui::Id::unique("permiso-ia"))
+        .frame(
+            Frame::new()
+                .fill(tema::TARJETA)
+                .corner_radius(CornerRadius::same(14))
+                .inner_margin(Margin::same(22)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(520.0);
+            ui.label(tema::negrita("Analizar escritura con IA", 19.0, TEXTO));
+            ui.add_space(8.0);
+            ui.label(tema::texto(
+                format!(
+                    "Se envían a {destino} los {} párrafos del cuerpo del documento \
+                     ({} palabras), sin carátula, títulos, citas en bloque, bibliografía ni \
+                     anexos. El modelo estima si cada uno parece escrito con IA.",
+                    envio.parrafos.len(),
+                    componentes::miles(envio.palabras() as u64),
+                ),
+                13.5,
+                TEXTO,
+            ));
+            ui.add_space(8.0);
+            ui.label(tema::texto(
+                "Es una estimación, no una prueba: ningún detector es confiable y la redacción \
+                 académica formal puede salir marcada aunque la hayas escrito tú. No suma al \
+                 índice de similitud.",
+                13.0,
+                TENUE,
+            ));
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                let hay = !envio.parrafos.is_empty();
+                if componentes::boton_activo(
+                    ui,
+                    "Enviar y analizar",
+                    Estilo::Primario,
+                    Some(Icono::Ia),
+                    hay,
+                )
+                .clicked()
+                {
+                    decision = Some(true);
+                }
+                if componentes::boton(ui, "Cancelar", Estilo::Secundario, None).clicked() {
+                    decision = Some(false);
+                }
+                if !hay {
+                    ui.label(tema::texto("No hay párrafos para evaluar.", 13.0, TENUE));
+                }
+            });
+        });
+    if decision.is_none() && respuesta.should_close() {
+        decision = Some(false);
+    }
+    decision
+}
+
+/// Fila de la escritura con IA en el resumen: analizar, avance o el porcentaje, que al
+/// hacer clic muestra solo esa marca.
+fn fila_ia(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
+    let proyecto = vista.proyecto;
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(4.0);
+    if let Some((h, total)) = r.avance_ia {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(tema::texto(
+                format!("Analizando escritura con IA: {h} de {total}"),
+                13.0,
+                TENUE,
+            ));
+        });
+        return;
+    }
+    let Some(d) = &proyecto.ia else {
+        ui.horizontal(|ui| {
+            let (c, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+            ui.painter().rect_filled(c, 3, IA_FUERTE);
+            ui.label(tema::texto("Escritura con IA", 13.5, TEXTO));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if componentes::enlace(ui, "Analizar", Some(Icono::Ia), PRIMARIO).clicked() {
+                    r.confirmar_ia = Some(huella_ia::deteccion::preparar(
+                        proyecto,
+                        &huella_ia::deteccion::Opciones::default(),
+                    ));
+                }
+            });
+        });
+        return;
+    };
+    let porcentaje = d.porcentaje(&proyecto.documento);
+    let resp = Frame::new()
+        .fill(if r.modo_ia {
+            IA_CLARO
+        } else {
+            Color32::TRANSPARENT
+        })
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(4, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (c, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                ui.painter().rect_filled(c, 3, IA_FUERTE);
+                ui.label(tema::texto("Escritura con IA", 13.5, TEXTO));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(tema::negrita(
+                        componentes::porcentaje(porcentaje),
+                        13.5,
+                        TEXTO,
+                    ));
+                });
+            });
+        })
+        .response;
+    let resp = ui
+        .interact(resp.rect, ui.scope_id().with("fila-ia"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(format!(
+            "{} de {} párrafos parecen escritos con IA, según {}. Clic para verlos en \
+             amarillo. Es una estimación y no suma al índice.",
+            d.marcados(),
+            d.parrafos.len(),
+            d.modelo
+        ));
+    if resp.clicked() {
+        r.modo_ia = !r.modo_ia;
+        r.seleccion = None;
+        r.filtro = None;
+        r.pestana = Pestana::Documento;
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(16.0);
+        if componentes::enlace(ui, "Volver a analizar", None, TENUE).clicked() {
+            r.confirmar_ia = Some(huella_ia::deteccion::preparar(
+                proyecto,
+                &huella_ia::deteccion::Opciones::default(),
+            ));
+        }
+    });
 }
 
 fn texto_resaltado(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
@@ -335,6 +805,19 @@ fn texto_resaltado(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
             ui.add_space(6.0);
             ui.label(tema::negrita(bloque.texto.to_uppercase(), 12.0, TENUE));
             ui.add_space(2.0);
+            continue;
+        }
+        if vista
+            .proyecto
+            .revision
+            .pendiente(&vista.proyecto.documento, b)
+        {
+            parrafo_revisado(ui, r, vista, b);
+            continue;
+        }
+        if r.modo_ia {
+            parrafo_ia(ui, r, vista, b, excluido);
+            ui.add_space(8.0);
             continue;
         }
         let color_texto = if excluido { TENUE } else { TEXTO };
@@ -430,7 +913,7 @@ fn texto_resaltado(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
 }
 
 /// Posibles paráfrasis: cada pasaje al lado del de la fuente, con el motivo del modelo.
-fn parafrasis(ui: &mut Ui, vista: &Vista<'_>) {
+fn parafrasis(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
     let proyecto = vista.proyecto;
     ui.label(tema::texto(
         "Pasajes que, según el modelo de lenguaje, dicen lo mismo que una fuente con otras \
@@ -454,14 +937,22 @@ fn parafrasis(ui: &mut Ui, vista: &Vista<'_>) {
                     PRIMARIO,
                     tema::PRIMARIO_CLARO,
                 );
-                ui.add(
-                    egui::Label::new(tema::negrita(
-                        format!("p. {} · {}", bloque.pagina, p.fuente.titulo),
-                        13.5,
-                        TEXTO,
-                    ))
-                    .truncate(),
-                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if componentes::enlace(ui, "Reescribir", Some(Icono::Ia), PRIMARIO).clicked() {
+                        r.editor = Some(Editor::nuevo(proyecto, p.bloque as usize));
+                    }
+                    ui.add_space(8.0);
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(
+                            egui::Label::new(tema::negrita(
+                                format!("p. {} · {}", bloque.pagina, p.fuente.titulo),
+                                13.5,
+                                TEXTO,
+                            ))
+                            .truncate(),
+                        );
+                    });
+                });
             });
             if !p.motivo.is_empty() {
                 ui.add_space(4.0);
@@ -520,6 +1011,12 @@ fn comparacion(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, t: usize) {
     let (fuerte, claro) = color_fuente(numero);
     let titulo = vista.titulo_fuente(tramo.fuente).to_owned();
     let mio = vista.texto_de_tramo(t);
+    let bloque = vista
+        .proyecto
+        .analisis
+        .palabras
+        .get(tramo.documento.start)
+        .map(|p| p.bloque as usize);
     let fragmento = vista
         .proyecto
         .fragmento(tramo.fuente, &tramo.en_fuente)
@@ -535,6 +1032,19 @@ fn comparacion(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, t: usize) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if componentes::enlace(ui, "Cerrar", None, TENUE).clicked() {
                         r.seleccion = None;
+                    }
+                    if let Some(b) = bloque {
+                        ui.add_space(12.0);
+                        if componentes::enlace(ui, "Parafrasear con IA", Some(Icono::Ia), PRIMARIO)
+                            .clicked()
+                        {
+                            r.editor = Some(Editor::nuevo(vista.proyecto, b));
+                            r.pedir_ia = true;
+                        }
+                        ui.add_space(12.0);
+                        if componentes::enlace(ui, "Editar párrafo", None, PRIMARIO).clicked() {
+                            r.editor = Some(Editor::nuevo(vista.proyecto, b));
+                        }
                     }
                     ui.add_space(12.0);
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -719,6 +1229,7 @@ fn indice(
                 });
             });
         }
+        fila_ia(ui, r, vista);
         ui.add_space(12.0);
         Frame::new()
             .fill(SUAVE)

@@ -112,6 +112,8 @@ pub struct Pedido {
     pub web: Option<(PathBuf, huella_web::Opciones)>,
     /// Búsqueda de paráfrasis con el modelo de lenguaje.
     pub parafrasis: Option<huella_ia::Cliente>,
+    /// Párrafos reescritos y archivo original, que pasan al nuevo análisis.
+    pub revision: huella_reporte::revision::Revision,
 }
 
 pub fn analizar(ctx: &egui::Context, pedido: Pedido) -> Trabajo<MsgAnalisis> {
@@ -186,6 +188,7 @@ fn analizar_en_hilo(p: Pedido, a: &Aviso<MsgAnalisis>) -> Result<Proyecto, Strin
     a.enviar(MsgAnalisis::Etapa(Etapa::Reporte));
     let mut proyecto = Proyecto::nuevo(&p.archivo, p.documento, &corpus, analisis, p.exclusiones);
     proyecto.parafrasis = parafrasis;
+    proyecto.revision = p.revision;
     Ok(proyecto)
 }
 
@@ -290,6 +293,63 @@ pub fn asistente(
                 .map_err(|e| e.to_string())
             });
         a.enviar(MsgAsistente::Listo(r));
+    })
+}
+
+/// Pide al modelo una paráfrasis de un párrafo.
+pub fn parafrasear(
+    ctx: &egui::Context,
+    cliente: huella_ia::Cliente,
+    pedido: huella_ia::reescritura::Pedido,
+) -> Trabajo<Result<huella_ia::reescritura::Propuesta, String>> {
+    Trabajo::lanzar(ctx, move |a| {
+        let r = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|rt| {
+                rt.block_on(huella_ia::reescritura::parafrasear(&cliente, &pedido))
+                    .map(|(propuesta, _)| propuesta)
+                    .map_err(|e| e.to_string())
+            });
+        a.enviar(r);
+    })
+}
+
+/// Mensajes de la detección de escritura con IA.
+pub enum MsgIa {
+    Avance(usize, usize),
+    Listo(Result<(huella_reporte::deteccion::DeteccionIa, Option<String>), String>),
+}
+
+/// Pide al modelo que estime qué párrafos se escribieron con IA.
+pub fn detectar_ia(
+    ctx: &egui::Context,
+    cliente: huella_ia::Cliente,
+    envio: huella_ia::deteccion::Envio,
+) -> Trabajo<MsgIa> {
+    Trabajo::lanzar(ctx, move |a| {
+        let r = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|rt| {
+                let tx = a.tx.clone();
+                let ctx = a.ctx.clone();
+                let aviso = move |av: huella_ia::deteccion::Avance| {
+                    let _ = tx.send(MsgIa::Avance(av.hechas, av.total));
+                    ctx.request_repaint();
+                };
+                rt.block_on(huella_ia::deteccion::consultar(
+                    &cliente,
+                    &envio,
+                    &huella_ia::deteccion::Opciones::default(),
+                    &aviso,
+                ))
+                .map(|(deteccion, _, error)| (deteccion, error))
+                .map_err(|e| e.to_string())
+            });
+        a.enviar(MsgIa::Listo(r));
     })
 }
 

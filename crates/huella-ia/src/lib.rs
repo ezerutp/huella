@@ -3,11 +3,14 @@
 //! El modelo corre en el servidor del proveedor (DeepSeek por defecto, o cualquier API
 //! compatible con la de OpenAI, también local como Ollama), así que funciona en cualquier
 //! equipo. Solo se envían los fragmentos necesarios: [`parafrasis::preparar`] elige en el
-//! equipo, sin red, los pares de pasajes que vale la pena consultar y cuántas palabras son.
+//! equipo, sin red, los pares de pasajes que vale la pena consultar y cuántas palabras son, y
+//! [`reescritura::preparar`] arma el párrafo que el estudiante pide reescribir con sus fuentes.
 
 pub mod asistente;
 pub mod cliente;
+pub mod deteccion;
 pub mod parafrasis;
+pub mod reescritura;
 
 pub use cliente::{Cliente, Uso};
 

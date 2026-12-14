@@ -1,6 +1,9 @@
 //! Pantalla Analizar.
 
+use std::fmt::Write as _;
+
 use egui::{Align, Color32, Layout, Sense, Shape, Stroke, Ui, Vec2};
+use huella_reporte::revision::Revision;
 use huella_texto::{Clase, Documento, Formato, Region};
 
 use crate::app::{App, Cargado};
@@ -101,7 +104,20 @@ impl App {
                                 15.0,
                                 TEXTO,
                             ));
-                            ui.label(tema::texto(descripcion(&c.documento), 13.0, TENUE));
+                            let mut detalle = descripcion(&c.documento);
+                            if let Some(n) = c
+                                .revision
+                                .as_ref()
+                                .map(|r| r.ediciones.len())
+                                .filter(|n| *n > 0)
+                            {
+                                if n == 1 {
+                                    detalle.push_str(" · 1 párrafo revisado");
+                                } else {
+                                    let _ = write!(detalle, " · {n} párrafos revisados");
+                                }
+                            }
+                            ui.label(tema::texto(detalle, 13.0, TENUE));
                             for a in &c.documento.avisos {
                                 ui.horizontal(|ui| {
                                     ui.add(Icono::Alerta.imagen(tema::AVISO, 14.0));
@@ -440,9 +456,18 @@ impl App {
     }
 
     pub fn lanzar_analisis(&mut self, ctx: &egui::Context) {
-        let Some(Cargado { ruta, documento }) = &self.cargado else {
+        let Some(Cargado {
+            ruta,
+            documento,
+            revision,
+        }) = &self.cargado
+        else {
             return;
         };
+        let revision = revision.clone().unwrap_or_else(|| Revision {
+            original: Some(ruta.clone()),
+            ediciones: Vec::new(),
+        });
         let corpus = self.config.ruta_corpus();
         let mut pedido = Pedido {
             archivo: ruta
@@ -456,6 +481,7 @@ impl App {
             max_fuentes: self.config.max_fuentes,
             web: self.config.web().map(|w| (self.config.ruta_corpus(), w)),
             parafrasis: None,
+            revision,
         };
         if self.config.usar_parafrasis {
             match self.config.cliente_ia() {

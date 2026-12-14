@@ -36,5 +36,11 @@ install -Dm644 %{fuente}/LICENSE-APACHE %{buildroot}%{_datadir}/licenses/huella/
 %license %{_datadir}/licenses/huella/LICENSE-APACHE
 
 %changelog
+* Mon Dec 14 2026 ezerutp <142553463+ezerutp@users.noreply.github.com> - 0.2.0-1
+- Reescribir párrafos desde el reporte, a mano o con una paráfrasis de la IA que
+  conserva las citas; reanalizar y exportar una copia del DOCX revisado.
+- Detección opcional de escritura con IA por párrafo, aparte del índice, con los
+  párrafos marcados en amarillo.
+
 * Mon Dec 14 2026 ezerutp <142553463+ezerutp@users.noreply.github.com> - 0.1.0-1
 - Primera versión publicada.

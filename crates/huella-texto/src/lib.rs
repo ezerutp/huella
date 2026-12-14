@@ -16,6 +16,7 @@ mod error;
 mod normalizar;
 mod numeracion;
 mod pdf;
+mod revisar;
 mod segmentar;
 mod sospechosos;
 
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 pub use error::{Error, Result};
 pub use normalizar::{Token, contar_palabras, normalizar, tokenizar};
+pub use revisar::{Cambio, Revisado, reemplazar_parrafos};
 
 /// Documento leído y segmentado.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,6 +157,20 @@ pub struct Opciones {
     pub motor_pdf: MotorPdf,
 }
 
+impl Bloque {
+    /// El mismo bloque con otro texto (por ejemplo, un párrafo reescrito), con sus citas
+    /// buscadas de nuevo.
+    #[must_use]
+    pub fn con_texto(&self, texto: &str) -> Self {
+        let texto = texto.trim().to_owned();
+        Self {
+            citas: segmentar::buscar_citas(&texto),
+            texto,
+            ..self.clone()
+        }
+    }
+}
+
 impl Documento {
     /// Palabras de todo el documento, contadas como lo hace Turnitin.
     pub fn palabras(&self) -> usize {
@@ -191,6 +207,11 @@ impl Documento {
             .find(|b| b.region == Region::Bibliografia)
             .map(|b| b.pagina)
     }
+}
+
+/// Tramos entre comillas dobles de un texto, en bytes e incluyendo las comillas.
+pub fn buscar_citas(texto: &str) -> Vec<Range<usize>> {
+    segmentar::buscar_citas(texto)
 }
 
 /// Lee un DOCX, PDF o archivo de texto según su contenido y extensión.

@@ -7,6 +7,7 @@ use egui::{Color32, CornerRadius, Frame, Margin, RichText, Sense, Ui, Vec2};
 use huella_corpus::{Estado, Evento};
 use huella_reporte::Proyecto;
 use huella_reporte::calibracion::Estimacion;
+use huella_reporte::revision::Revision;
 use huella_texto::Documento;
 
 use crate::componentes;
@@ -31,6 +32,8 @@ pub enum Pantalla {
 pub struct Cargado {
     pub ruta: PathBuf,
     pub documento: Documento,
+    /// Párrafos reescritos desde un reporte anterior (el documento ya los incluye).
+    pub revision: Option<Revision>,
 }
 
 /// Lo que va pasando en la cosecha en curso.
@@ -255,6 +258,40 @@ impl App {
         }
     }
 
+    /// Guarda el reporte abierto donde corresponde: en su `.huella` si se abrió de un
+    /// archivo, o en los recientes si salió de un análisis.
+    pub fn guardar_reporte(&mut self, ctx: &egui::Context) {
+        let Some(p) = self.reporte.as_ref().map(|r| r.proyecto.clone()) else {
+            return;
+        };
+        match self.ruta_reporte.clone() {
+            Some(ruta) => {
+                if let Err(e) = huella_reporte::guardar(&p, &ruta) {
+                    self.avisar(ctx, format!("No se pudo guardar el análisis: {e}"), true);
+                }
+            }
+            None => self.guardar_reciente(ctx, &p),
+        }
+    }
+
+    /// Vuelve a analizar el documento del reporte con los párrafos reescritos.
+    pub fn reanalizar(&mut self, ctx: &egui::Context) {
+        let Some(r) = &self.reporte else { return };
+        let p = &r.proyecto;
+        let ruta = p
+            .revision
+            .original
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(&p.manifest.archivo));
+        self.cargado = Some(Cargado {
+            ruta,
+            documento: p.revision.documento(&p.documento),
+            revision: Some(p.revision.clone()),
+        });
+        self.pantalla = Pantalla::Analizar;
+        self.lanzar_analisis(ctx);
+    }
+
     // -----------------------------------------------------------------------------------
     // Trabajos
 
@@ -281,6 +318,7 @@ impl App {
                                 self.cargado = Some(Cargado {
                                     ruta: ruta.clone(),
                                     documento,
+                                    revision: None,
                                 });
                             }
                             Err(e) => {
