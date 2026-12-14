@@ -239,12 +239,7 @@ impl App {
         });
         ui.add_space(20.0);
 
-        proximamente(
-            ui,
-            Icono::Ia,
-            "Asistente IA",
-            "Explicaciones y sugerencias para reescribir con DeepSeek. La clave se guardará en el llavero del sistema, nunca en un archivo.",
-        );
+        cambio |= self.tarjeta_ia(ui, &ctx);
 
         if cambio {
             self.guardar_config(&ctx);
@@ -270,6 +265,130 @@ impl App {
             "Llega en una próxima versión",
             "Usará la API de DeepSeek con tu propia clave. Solo se enviarán los párrafos que elijas, nunca el documento completo. Mientras tanto, el reporte ya muestra cada coincidencia al lado de su fuente.",
         );
+    }
+}
+
+impl App {
+    /// Modelo de lenguaje por API: dirección, modelo, clave (en el llavero) y paráfrasis.
+    fn tarjeta_ia(&mut self, ui: &mut Ui, ctx: &egui::Context) -> bool {
+        let mut cambio = false;
+        componentes::tarjeta().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            componentes::titulo_tarjeta(
+                ui,
+                "Modelo de lenguaje",
+                "Detecta paráfrasis con una IA por API (DeepSeek por defecto, o cualquier API \
+                 compatible con la de OpenAI, también local como Ollama). Solo se envían los \
+                 pasajes del documento que se parecen a una fuente y esos pasajes de la fuente, \
+                 nunca el documento completo. El resultado es aparte: no suma al índice.",
+            );
+            ui.add_space(14.0);
+            componentes::fila(
+                ui,
+                Some((Icono::Parafrasis, PRIMARIO)),
+                "Detectar paráfrasis al analizar",
+                "También se puede activar en cada análisis",
+                |ui| {
+                    cambio |= componentes::interruptor(ui, &mut self.config.usar_parafrasis, true)
+                        .changed();
+                },
+            );
+            ui.add_space(10.0);
+            for (titulo, desc, valor) in [
+                (
+                    "Dirección de la API",
+                    "Sin /chat/completions al final",
+                    &mut self.config.ia_url,
+                ),
+                (
+                    "Modelo",
+                    "deepseek-chat, o el que ofrezca tu proveedor",
+                    &mut self.config.ia_modelo,
+                ),
+            ] {
+                componentes::fila(ui, None, titulo, desc, |ui| {
+                    cambio |= ui
+                        .add(egui::TextEdit::singleline(valor).desired_width(260.0))
+                        .lost_focus();
+                });
+                ui.add_space(10.0);
+            }
+            let estado = if self.clave_ia_guardada {
+                "Guardada en el llavero del sistema"
+            } else {
+                "Sin clave (o en DEEPSEEK_API_KEY)"
+            };
+            let mut guardar = false;
+            let mut borrar = false;
+            let mut probar = false;
+            componentes::fila(ui, None, "Clave de la API", estado, |ui| {
+                probar = componentes::boton_activo(
+                    ui,
+                    "Probar",
+                    Estilo::Secundario,
+                    None,
+                    self.prueba_ia.is_none(),
+                )
+                .clicked();
+                ui.add_space(8.0);
+                if self.clave_ia_guardada {
+                    borrar =
+                        componentes::boton(ui, "Borrar clave", Estilo::Secundario, None).clicked();
+                } else {
+                    guardar = componentes::boton_activo(
+                        ui,
+                        "Guardar",
+                        Estilo::Secundario,
+                        None,
+                        !self.clave_ia.trim().is_empty(),
+                    )
+                    .clicked();
+                    ui.add_space(8.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.clave_ia)
+                            .password(true)
+                            .hint_text("sk-…")
+                            .desired_width(200.0),
+                    );
+                }
+            });
+            if guardar {
+                match crate::config::clave::guardar(&self.clave_ia) {
+                    Ok(()) => {
+                        self.clave_ia.clear();
+                        self.clave_ia_guardada = true;
+                    }
+                    Err(e) => self.avisar(ctx, format!("No se pudo guardar la clave: {e}"), true),
+                }
+            }
+            if borrar {
+                match crate::config::clave::borrar() {
+                    Ok(()) => self.clave_ia_guardada = false,
+                    Err(e) => self.avisar(ctx, format!("No se pudo borrar la clave: {e}"), true),
+                }
+            }
+            if probar {
+                self.resultado_prueba_ia = None;
+                match self.config.cliente_ia() {
+                    Ok(c) => self.prueba_ia = Some(crate::trabajos::probar_ia(ctx, c)),
+                    Err(e) => self.resultado_prueba_ia = Some(Err(e)),
+                }
+            }
+            if self.prueba_ia.is_some() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tema::texto("Probando…", 12.5, TENUE));
+                });
+            } else if let Some(r) = &self.resultado_prueba_ia {
+                let (texto, color) = match r {
+                    Ok(()) => ("Responde correctamente.".to_owned(), tema::EXITO),
+                    Err(e) => (e.clone(), tema::ERROR),
+                };
+                ui.label(tema::texto(texto, 12.5, color));
+            }
+        });
+        ui.add_space(20.0);
+        cambio
     }
 }
 

@@ -39,6 +39,11 @@ pub struct Config {
     pub searxng: String,
     pub max_frases: usize,
     pub max_paginas: usize,
+    /// Buscar paráfrasis con el modelo de lenguaje.
+    pub usar_parafrasis: bool,
+    /// API compatible con OpenAI. La clave no va aquí: va en el llavero del sistema.
+    pub ia_url: String,
+    pub ia_modelo: String,
     pub recientes: Vec<Reciente>,
 }
 
@@ -63,6 +68,9 @@ impl Default for Config {
             searxng: web.searxng,
             max_frases: web.max_frases,
             max_paginas: web.max_paginas,
+            usar_parafrasis: false,
+            ia_url: huella_ia::cliente::URL_DEEPSEEK.to_owned(),
+            ia_modelo: huella_ia::cliente::MODELO_DEEPSEEK.to_owned(),
             recientes: Vec::new(),
         }
     }
@@ -130,6 +138,14 @@ impl Config {
         })
     }
 
+    /// Cliente del modelo de lenguaje, con la clave del llavero (o de `DEEPSEEK_API_KEY`).
+    pub fn cliente_ia(&self) -> Result<huella_ia::Cliente, String> {
+        let clave = clave::leer()
+            .or_else(|| std::env::var("DEEPSEEK_API_KEY").ok())
+            .unwrap_or_default();
+        huella_ia::Cliente::new(&self.ia_url, &self.ia_modelo, &clave).map_err(|e| e.to_string())
+    }
+
     pub fn exclusiones(&self) -> Exclusiones {
         Exclusiones {
             citas: self.excluir_citas,
@@ -150,5 +166,36 @@ impl Config {
     /// Quita los recientes cuyo archivo ya no existe.
     pub fn limpiar_recientes(&mut self) {
         self.recientes.retain(|r| Path::new(&r.ruta).exists());
+    }
+}
+
+/// Clave de la API en el llavero del sistema (Secret Service, Llavero de macOS o el
+/// Administrador de credenciales de Windows). Nunca se escribe en un archivo.
+pub mod clave {
+    const SERVICIO: &str = "huella";
+    const USUARIO: &str = "api-ia";
+
+    fn entrada() -> Option<keyring::Entry> {
+        keyring::Entry::new(SERVICIO, USUARIO).ok()
+    }
+
+    pub fn leer() -> Option<String> {
+        entrada()?
+            .get_password()
+            .ok()
+            .filter(|c| !c.trim().is_empty())
+    }
+
+    pub fn guardar(clave: &str) -> Result<(), String> {
+        let e = entrada().ok_or("no hay llavero del sistema")?;
+        e.set_password(clave.trim()).map_err(|e| e.to_string())
+    }
+
+    pub fn borrar() -> Result<(), String> {
+        let e = entrada().ok_or("no hay llavero del sistema")?;
+        match e.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 }

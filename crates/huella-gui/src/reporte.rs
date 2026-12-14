@@ -19,6 +19,7 @@ const LIMITE: f64 = 25.0;
 enum Pestana {
     Documento,
     Secciones,
+    Parafrasis,
 }
 
 pub struct Reporte {
@@ -245,10 +246,16 @@ fn documento(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, alto: f32) {
                 })
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        for (p, nombre) in [
+                        let n_parafrasis = vista.proyecto.parafrasis.len();
+                        let nombre_parafrasis = format!("Paráfrasis ({n_parafrasis})");
+                        let mut pestanas = vec![
                             (Pestana::Documento, "Documento"),
                             (Pestana::Secciones, "Por secciones"),
-                        ] {
+                        ];
+                        if n_parafrasis > 0 {
+                            pestanas.push((Pestana::Parafrasis, nombre_parafrasis.as_str()));
+                        }
+                        for (p, nombre) in pestanas {
                             let activo = r.pestana == p;
                             let color = if activo { PRIMARIO } else { TENUE };
                             let resp = ui.add(
@@ -301,6 +308,7 @@ fn documento(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>, alto: f32) {
                         .show(ui, |ui| match r.pestana {
                             Pestana::Documento => texto_resaltado(ui, r, vista),
                             Pestana::Secciones => secciones(ui, vista),
+                            Pestana::Parafrasis => parafrasis(ui, vista),
                         });
                 });
             if let Some(t) = r.seleccion {
@@ -418,6 +426,60 @@ fn texto_resaltado(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
                 .map(|(_, t)| *t);
         }
         ui.add_space(8.0);
+    }
+}
+
+/// Posibles paráfrasis: cada pasaje al lado del de la fuente, con el motivo del modelo.
+fn parafrasis(ui: &mut Ui, vista: &Vista<'_>) {
+    let proyecto = vista.proyecto;
+    ui.label(tema::texto(
+        "Pasajes que, según el modelo de lenguaje, dicen lo mismo que una fuente con otras \
+         palabras. Es un indicador aparte: no suma al índice. Revisa cada caso, porque el \
+         modelo puede equivocarse; si citas la idea con su autor, no es plagio.",
+        13.0,
+        TENUE,
+    ));
+    ui.add_space(14.0);
+    for p in &proyecto.parafrasis {
+        let Some(bloque) = proyecto.documento.bloques.get(p.bloque as usize) else {
+            continue;
+        };
+        let mio = bloque.texto.get(p.rango.clone()).unwrap_or_default();
+        componentes::tarjeta().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                componentes::pastilla(
+                    ui,
+                    &format!("{:.0} %", p.confianza * 100.0),
+                    PRIMARIO,
+                    tema::PRIMARIO_CLARO,
+                );
+                ui.add(
+                    egui::Label::new(tema::negrita(
+                        format!("p. {} · {}", bloque.pagina, p.fuente.titulo),
+                        13.5,
+                        TEXTO,
+                    ))
+                    .truncate(),
+                );
+            });
+            if !p.motivo.is_empty() {
+                ui.add_space(4.0);
+                ui.label(tema::texto(&p.motivo, 13.0, TENUE));
+            }
+            ui.add_space(8.0);
+            ui.columns(2, |c| {
+                lado_completo(&mut c[0], "TU DOCUMENTO", |ui| {
+                    ui.label(tema::texto(mio, 13.5, TEXTO));
+                });
+                lado_completo(&mut c[1], "FUENTE", |ui| {
+                    ui.label(tema::texto(&p.texto_fuente, 13.5, TEXTO));
+                    ui.add_space(4.0);
+                    ui.label(tema::texto(&p.fuente.origen, 12.0, TENUE));
+                });
+            });
+        });
+        ui.add_space(12.0);
     }
 }
 
@@ -539,6 +601,20 @@ fn cabeza(texto: &str, n: usize) -> &str {
     };
     let parte = &texto[..fin];
     parte.rsplit_once(' ').map_or(parte, |(p, _)| p)
+}
+
+/// Como [`lado`], pero con todo el texto a la vista (sin desplazamiento).
+fn lado_completo(ui: &mut Ui, titulo: &str, contenido: impl FnOnce(&mut Ui)) {
+    Frame::new()
+        .fill(tema::TARJETA)
+        .stroke(Stroke::new(1.0, BORDE))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(tema::negrita(titulo, 11.0, TENUE));
+            ui.with_layout(Layout::top_down(Align::Min), contenido);
+        });
 }
 
 fn lado(ui: &mut Ui, titulo: &str, contenido: impl FnOnce(&mut Ui)) {

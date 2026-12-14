@@ -54,16 +54,25 @@ pub fn analizar(
     exclusiones: Exclusiones,
     max_fuentes: usize,
     web: Option<huella_web::Opciones>,
+    parafrasis: bool,
 ) -> Result<Proyecto, String> {
     match contra {
         Destino::Carpeta(_) if web.is_some() => Err(
             "--web necesita el corpus (guarda ahí las búsquedas y las páginas); quita --contra"
                 .into(),
         ),
-        Destino::Carpeta(carpeta) => analizar_carpeta(documento, carpeta, opciones, exclusiones),
-        Destino::Corpus(base) => {
-            analizar_corpus(documento, base, opciones, exclusiones, max_fuentes, web)
+        Destino::Carpeta(carpeta) => {
+            analizar_carpeta(documento, carpeta, opciones, exclusiones, parafrasis)
         }
+        Destino::Corpus(base) => analizar_corpus(
+            documento,
+            base,
+            opciones,
+            exclusiones,
+            max_fuentes,
+            web,
+            parafrasis,
+        ),
     }
 }
 
@@ -74,6 +83,7 @@ fn analizar_corpus(
     exclusiones: Exclusiones,
     max_fuentes: usize,
     web: Option<huella_web::Opciones>,
+    parafrasis: bool,
 ) -> Result<Proyecto, String> {
     if !base.exists() {
         return Err(format!(
@@ -106,13 +116,88 @@ fn analizar_corpus(
             analisis = corpus.analizar(&doc);
         }
     }
-    Ok(Proyecto::nuevo(
-        &nombre(documento),
-        doc,
-        &corpus,
-        analisis,
-        exclusiones,
-    ))
+    let encontradas = if parafrasis {
+        let pendientes = almacen.parrafos_pendientes().map_err(|e| e.to_string())?;
+        if pendientes > 0 {
+            eprintln!(
+                "huella: paráfrasis: indexando los párrafos de {pendientes} documentos (solo esta vez)…"
+            );
+            almacen
+                .indexar_parrafos(&|_, _| {})
+                .map_err(|e| format!("{}: {e}", base.display()))?;
+        }
+        buscar_parafrasis(
+            &doc,
+            &analisis,
+            &mut huella_ia::parafrasis::EnAlmacen::new(&almacen),
+        )?
+    } else {
+        Vec::new()
+    };
+    let mut proyecto = Proyecto::nuevo(&nombre(documento), doc, &corpus, analisis, exclusiones);
+    proyecto.parafrasis = encontradas;
+    Ok(proyecto)
+}
+
+/// Pregunta al modelo de lenguaje por los pasajes que pueden ser paráfrasis.
+fn buscar_parafrasis(
+    doc: &huella_texto::Documento,
+    analisis: &huella_motor::Analisis,
+    fuentes: &mut dyn huella_ia::parafrasis::Fuentes,
+) -> Result<Vec<huella_motor::Parafrasis>, String> {
+    let cliente = huella_ia::Cliente::desde_entorno().map_err(|e| format!("paráfrasis: {e}"))?;
+    let opciones = huella_ia::parafrasis::Opciones::default();
+    let pares = huella_ia::parafrasis::preparar(doc, analisis, fuentes, &opciones);
+    let palabras: usize = pares.iter().map(huella_ia::parafrasis::Par::palabras).sum();
+    eprintln!(
+        "huella: paráfrasis: {} pares de pasajes ({palabras} palabras) a {} en {}",
+        pares.len(),
+        cliente.modelo(),
+        cliente.url()
+    );
+    if pares.is_empty() {
+        return Ok(Vec::new());
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let terminal = std::io::stderr().is_terminal();
+    let aviso = |a: huella_ia::parafrasis::Avance| {
+        if terminal {
+            eprint!("\rhuella: paráfrasis: consulta {}/{}   ", a.hechas, a.total);
+            if a.hechas == a.total {
+                eprintln!();
+            }
+        }
+    };
+    let informe = runtime
+        .block_on(huella_ia::parafrasis::consultar(
+            &cliente, &pares, &opciones, &aviso,
+        ))
+        .map_err(|e| format!("paráfrasis: {e}"))?;
+    eprintln!(
+        "huella: paráfrasis: {} posibles en {} consultas ({} tokens de entrada, {} de salida)",
+        informe.parafrasis.len(),
+        informe.consultas,
+        informe.uso.entrada,
+        informe.uso.salida
+    );
+    if let Some(e) = &informe.error {
+        eprintln!("huella: paráfrasis: último error: {e}");
+    }
+    for p in &informe.parafrasis {
+        let texto = &doc.bloques[p.bloque as usize].texto[p.rango.clone()];
+        let corto: String = texto.chars().take(90).collect();
+        eprintln!(
+            "huella: paráfrasis:   {:.0} % · p. {} · «{corto}…» ← {} · {}",
+            p.confianza * 100.0,
+            doc.bloques[p.bloque as usize].pagina,
+            p.fuente.titulo,
+            p.motivo
+        );
+    }
+    Ok(informe.parafrasis)
 }
 
 /// Busca en la web y muestra el progreso en la terminal.
@@ -180,6 +265,7 @@ fn analizar_carpeta(
     carpeta: &Path,
     opciones: Opciones,
     exclusiones: Exclusiones,
+    parafrasis: bool,
 ) -> Result<Proyecto, String> {
     let inicio = Instant::now();
     let doc = huella_texto::leer_con(documento, opciones)
@@ -216,11 +302,16 @@ fn analizar_carpeta(
         lectura.as_secs_f64(),
         inicio.elapsed().saturating_sub(lectura).as_secs_f64()
     );
-    Ok(Proyecto::nuevo(
-        &nombre(documento),
-        doc,
-        &corpus,
-        analisis,
-        exclusiones,
-    ))
+    let encontradas = if parafrasis {
+        buscar_parafrasis(
+            &doc,
+            &analisis,
+            &mut huella_ia::parafrasis::EnMemoria::new(&corpus),
+        )?
+    } else {
+        Vec::new()
+    };
+    let mut proyecto = Proyecto::nuevo(&nombre(documento), doc, &corpus, analisis, exclusiones);
+    proyecto.parafrasis = encontradas;
+    Ok(proyecto)
 }

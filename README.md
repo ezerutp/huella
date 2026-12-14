@@ -5,15 +5,15 @@ Verificador de similitud académica **libre, gratuito y local**, escrito en Rust
 Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
 
 > **Estado:** en desarrollo. Ya se puede armar el corpus, analizar un documento y ver el reporte
-> desde la aplicación de escritorio o la línea de comandos, con búsqueda web opcional; el
-> asistente IA llega después.
+> desde la aplicación de escritorio o la línea de comandos, con búsqueda web y detección de
+> paráfrasis opcionales; el asistente IA llega después.
 
 ## Qué hará
 
 - **Índice de similitud** comparando contra un corpus local de tesis y artículos de acceso abierto (repositorios OAI-PMH como ALICIA – CONCYTEC y La Referencia, además de OpenAlex y CORE).
 - **Reporte resaltado** por fuente, con vista lado a lado de cada coincidencia.
 - **Exclusiones** configurables: citas, bibliografía y coincidencias menores a *N* palabras.
-- **Posibles paráfrasis**, detectadas con un modelo local, como indicador aparte del índice.
+- **Posibles paráfrasis**, confirmadas por un modelo de lenguaje por API (DeepSeek por defecto), como indicador aparte del índice.
 - **Búsqueda web** opcional de frases poco comunes, con tu propia instancia de SearXNG.
 - **Asistente opcional** compatible con la API de OpenAI (DeepSeek por defecto) que explica el reporte y orienta la reescritura. Solo envía los fragmentos marcados y solo si el usuario lo activa.
 - Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
@@ -56,7 +56,8 @@ En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-des
   plano. *Actualizar corpus* cosecha lo nuevo (se puede pausar, reanudar o detener) y *Añadir
   fuentes* indexa los documentos de una carpeta.
 - **Ajustes:** los parámetros del motor, la calibración contra Turnitin, la búsqueda web
-  (dirección de SearXNG, con un botón para probarla) y dónde se guardan el corpus y los análisis.
+  (dirección de SearXNG, con un botón para probarla), el modelo de lenguaje (dirección, modelo y
+  clave, que se guarda en el llavero del sistema) y dónde se guardan el corpus y los análisis.
 
 Cada análisis se guarda solo como `.huella` y aparece en *Recientes*, en la barra lateral. Un
 `.huella` también se abre arrastrándolo a la ventana, con *Abrir archivo .huella…* o pasándolo
@@ -176,6 +177,38 @@ Otra dirección también se puede poner en `HUELLA_SEARXNG`. Las búsquedas usan
 gratuitos, así que no encuentran todo lo que encuentra Turnitin (que tiene su propio índice de
 la web), pero suman las fuentes web más visibles.
 
+### Paráfrasis
+
+Una paráfrasis dice lo mismo que la fuente con otras palabras, así que la comparación palabra
+por palabra no la encuentra. Huella la busca en dos pasos:
+
+1. **En tu equipo, sin red:** parte el documento en pasajes de unas pocas oraciones (los que ya
+   coinciden literalmente se saltan) y busca en todo el corpus los párrafos que comparten más
+   palabras poco comunes con cada uno. Para eso arma, la primera vez, un índice de párrafos
+   dentro del corpus (SQLite FTS5; unos 28 MB por cada 700 tesis).
+2. **Con un modelo de lenguaje por API:** envía solo esos pares de pasajes (en un proyecto
+   típico, unas pocas miles de palabras) y el modelo decide si cada uno es paráfrasis, con qué
+   confianza y por qué.
+
+El resultado aparece en la pestaña *Paráfrasis* del reporte (y en el HTML), cada pasaje al lado
+del de la fuente. **No suma al índice**: es una alerta para revisar, y el modelo puede
+equivocarse. Las instrucciones que recibe el modelo están en
+`crates/huella-ia/prompts/parafrasis.md`.
+
+Funciona con cualquier API compatible con la de OpenAI. Por defecto usa DeepSeek
+(`deepseek-chat`), que necesita una clave de <https://platform.deepseek.com>:
+
+```sh
+export DEEPSEEK_API_KEY=sk-...
+huella analizar proyecto.docx --parafrasis
+
+# Otro proveedor, o un modelo en tu equipo con Ollama (sin clave):
+HUELLA_IA_URL=http://localhost:11434/v1 HUELLA_IA_MODELO=qwen2.5 huella analizar proyecto.docx --parafrasis
+```
+
+En la aplicación la clave se guarda en el llavero del sistema (Secret Service en Linux, Llavero
+en macOS, Administrador de credenciales en Windows), nunca en un archivo.
+
 ### Calibrar contra Turnitin
 
 Para saber cuánto se parece Huella a Turnitin hace falta un informe real (PDF) del mismo
@@ -205,7 +238,7 @@ Los informes y documentos son privados: guárdalos fuera del repositorio.
 | `huella-motor` | Huellas, coincidencias, exclusiones e índice |
 | `huella-corpus` | Cosecha de repositorios, descargas y almacenamiento |
 | `huella-web` | Búsqueda de frases en la web |
-| `huella-ia` | Paráfrasis y asistente opcional |
+| `huella-ia` | Paráfrasis con un modelo de lenguaje por API y, más adelante, el asistente |
 | `huella-reporte` | Reportes HTML/PDF y archivos `.huella` |
 | `huella-cli` | Línea de comandos (`huella`) |
 | `huella-gui` | Aplicación de escritorio |

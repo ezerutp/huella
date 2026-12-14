@@ -63,10 +63,19 @@ pub fn generar(proyecto: &Proyecto) -> String {
     h.push_str(
         "<nav class=\"pestanas\" role=\"tablist\">\
          <button class=\"activa\" data-panel=\"documento\">Documento</button>\
-         <button data-panel=\"secciones\">Por secciones</button></nav>\n",
+         <button data-panel=\"secciones\">Por secciones</button>",
     );
+    if !proyecto.parafrasis.is_empty() {
+        let _ = write!(
+            h,
+            "<button data-panel=\"parafrasis\">Paráfrasis ({})</button>",
+            proyecto.parafrasis.len()
+        );
+    }
+    h.push_str("</nav>\n");
     documento(&mut h, &v);
     secciones(&mut h, &v);
+    parafrasis(&mut h, proyecto);
     h.push_str("</section>\n<aside class=\"lateral\">\n");
     indice(&mut h, &v);
     avisos(&mut h, &v);
@@ -192,6 +201,40 @@ fn secciones(h: &mut String, v: &Vista) {
         );
     }
     h.push_str("</tbody></table>\n</div>\n");
+}
+
+/// Posibles paráfrasis, cada una al lado del pasaje de la fuente.
+fn parafrasis(h: &mut String, proyecto: &Proyecto) {
+    if proyecto.parafrasis.is_empty() {
+        return;
+    }
+    h.push_str(
+        "<div id=\"parafrasis\" class=\"panel\">\n<p class=\"explica\">Pasajes que, según \
+         el modelo de lenguaje, dicen lo mismo que una fuente con otras palabras. Es un \
+         indicador aparte: no suma al índice. Revisa cada caso, porque el modelo puede \
+         equivocarse.</p>\n",
+    );
+    for p in &proyecto.parafrasis {
+        let Some(bloque) = proyecto.documento.bloques.get(p.bloque as usize) else {
+            continue;
+        };
+        let mio = bloque.texto.get(p.rango.clone()).unwrap_or_default();
+        let _ = write!(
+            h,
+            "<div class=\"parafrasis\"><div class=\"fila\"><span class=\"confianza\">{:.0} %\
+             </span><strong>p. {} · {}</strong></div><p class=\"motivo\">{}</p>\
+             <div class=\"columnas\"><div><h4>Tu documento</h4><p>{}</p></div>\
+             <div><h4>Fuente</h4><p>{}</p><p class=\"motivo\">{}</p></div></div></div>\n",
+            p.confianza * 100.0,
+            bloque.pagina,
+            esc(&p.fuente.titulo),
+            esc(&p.motivo),
+            esc(mio),
+            esc(&p.texto_fuente),
+            esc(&origen_visible(&p.fuente.origen)),
+        );
+    }
+    h.push_str("</div>\n");
 }
 
 fn indice(h: &mut String, v: &Vista) {

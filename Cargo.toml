@@ -24,6 +24,7 @@ eframe = "0.38"
 egui = "0.38"
 egui_extras = { version = "0.38", features = ["svg"] }
 flate2 = "1"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 pdf-extract = "0.12"
 quick-xml = "0.42"
 rfd = "0.18"

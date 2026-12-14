@@ -25,8 +25,8 @@ mod repositorios;
 use std::path::PathBuf;
 
 pub use almacen::{
-    Agregado, Almacen, Candidato, Estado, MetaDocumento, PaginaWeb, Resumen, ResumenRepositorio,
-    dominio,
+    Agregado, Almacen, Candidato, Estado, MetaDocumento, PALABRAS_PARRAFO, PaginaWeb, Resumen,
+    ResumenRepositorio, dominio,
 };
 pub use cosecha::{Evento, OpcionesCosecha, cosechar};
 pub use enlace::pdf_en_pagina;
