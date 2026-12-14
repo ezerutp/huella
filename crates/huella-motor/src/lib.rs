@@ -44,6 +44,37 @@ pub use analisis::{Analisis, PalabraDocumento, Tramo};
 pub use corpus::{Corpus, Fuente};
 pub use resultado::{Exclusiones, Resultado, ResultadoFuente, TramoAtribuido};
 
+/// Huellas que se guardan de una fuente (las que elige el winnowing), sin repetir y
+/// ordenadas. Sirven para un índice persistente: dos textos que comparten una
+/// secuencia de al menos `w + k − 1` palabras comparten al menos una de estas huellas.
+pub fn huellas_de_fuente(texto: &str, configuracion: Configuracion) -> Vec<u64> {
+    let palabras = palabras_hash(texto);
+    let shingles = huellas::shingles(&palabras, configuracion.k);
+    let mut elegidas: Vec<u64> = huellas::winnowing(&shingles, configuracion.w)
+        .into_iter()
+        .map(|i| shingles[i])
+        .collect();
+    elegidas.sort_unstable();
+    elegidas.dedup();
+    elegidas
+}
+
+/// Todos los shingles de un documento, sin repetir y ordenados: lo que se consulta en un
+/// índice de huellas de fuentes.
+pub fn huellas_de_documento(texto: &str, configuracion: Configuracion) -> Vec<u64> {
+    let mut shingles = huellas::shingles(&palabras_hash(texto), configuracion.k);
+    shingles.sort_unstable();
+    shingles.dedup();
+    shingles
+}
+
+fn palabras_hash(texto: &str) -> Vec<u64> {
+    huella_texto::tokenizar(texto)
+        .iter()
+        .map(|t| huellas::hash_palabra(&t.texto))
+        .collect()
+}
+
 /// Parámetros del motor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Configuracion {

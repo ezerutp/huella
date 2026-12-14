@@ -208,3 +208,44 @@ fn fragmento_de_la_fuente() {
             .trim_end_matches('.')
     );
 }
+
+#[test]
+fn huellas_persistentes_encuentran_la_fuente() {
+    use huella_motor::{huellas_de_documento, huellas_de_fuente};
+    let cfg = Configuracion::default();
+    let fuente = "uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce";
+    let doc = "algo distinto antes y luego cuatro cinco seis siete ocho nueve diez once y fin";
+    let otra = "un texto que no tiene nada que ver con el anterior en ninguna parte del todo";
+    let f = huellas_de_fuente(fuente, cfg);
+    let d = huellas_de_documento(doc, cfg);
+    assert!(f.iter().any(|h| d.binary_search(h).is_ok()));
+    let o = huellas_de_fuente(otra, cfg);
+    assert!(!o.iter().any(|h| d.binary_search(h).is_ok()));
+    assert!(f.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[test]
+fn agregar_en_paralelo_da_lo_mismo() {
+    let textos: Vec<String> = (0..9)
+        .map(|i| format!("fuente número {i} con un texto que comparte algunas palabras comunes de la lectura en el aula {i}"))
+        .collect();
+    let mut uno = Corpus::new(Configuracion::default());
+    for (i, t) in textos.iter().enumerate() {
+        uno.agregar_texto(MetaFuente::new(format!("f{i}"), "x"), t);
+    }
+    let mut varios = Corpus::new(Configuracion::default());
+    let ids = varios.agregar_textos(
+        textos
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (MetaFuente::new(format!("f{i}"), "x"), t.clone()))
+            .collect(),
+    );
+    assert_eq!(ids.len(), 9);
+    let doc = huella_texto::leer_texto(&textos[4]);
+    assert_eq!(
+        uno.analizar(&doc).calcular(&Exclusiones::default()),
+        varios.analizar(&doc).calcular(&Exclusiones::default())
+    );
+    assert_eq!(uno.huellas(), varios.huellas());
+}

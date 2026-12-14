@@ -92,23 +92,62 @@ impl Corpus {
     /// Si el corpus en memoria supera los 4 294 967 295 fuentes o una fuente esa cantidad
     /// de palabras.
     pub fn agregar_texto(&mut self, meta: MetaFuente, texto: &str) -> FuenteId {
+        let preparada = Preparada::new(meta, texto.to_owned(), self.configuracion);
+        self.insertar(preparada)
+    }
+
+    /// Agrega varios textos. La parte costosa (normalizar y calcular huellas) se hace en
+    /// paralelo; el resultado es el mismo que agregarlos uno por uno en este orden.
+    ///
+    /// # Panics
+    ///
+    /// Como [`Corpus::agregar_texto`].
+    pub fn agregar_textos(&mut self, textos: Vec<(MetaFuente, String)>) -> Vec<FuenteId> {
+        let configuracion = self.configuracion;
+        let hilos = std::thread::available_parallelism()
+            .map_or(4, std::num::NonZero::get)
+            .min(textos.len().max(1));
+        let tamano = textos.len().div_ceil(hilos).max(1);
+        let mut grupos: Vec<Vec<(MetaFuente, String)>> = Vec::new();
+        let mut resto = textos.into_iter();
+        loop {
+            let grupo: Vec<_> = resto.by_ref().take(tamano).collect();
+            if grupo.is_empty() {
+                break;
+            }
+            grupos.push(grupo);
+        }
+        let preparadas: Vec<Preparada> = std::thread::scope(|s| {
+            let tareas: Vec<_> = grupos
+                .into_iter()
+                .map(|grupo| {
+                    s.spawn(move || {
+                        grupo
+                            .into_iter()
+                            .map(|(meta, texto)| Preparada::new(meta, texto, configuracion))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            tareas
+                .into_iter()
+                .flat_map(|t| t.join().expect("un hilo del corpus falló"))
+                .collect()
+        });
+        preparadas.into_iter().map(|p| self.insertar(p)).collect()
+    }
+
+    fn insertar(&mut self, p: Preparada) -> FuenteId {
         let id = FuenteId(u32::try_from(self.fuentes.len()).expect("demasiadas fuentes"));
-        let tokens = tokenizar(texto);
-        let palabras: Vec<u64> = tokens.iter().map(|t| hash_palabra(&t.texto)).collect();
-        let hashes = shingles(&palabras, self.configuracion.k);
-        for posicion in winnowing(&hashes, self.configuracion.w) {
-            let posicion_u32 = u32::try_from(posicion).expect("fuente demasiado larga");
-            self.indice
-                .entry(hashes[posicion])
-                .or_default()
-                .push((id, posicion_u32));
+        for (hash, posicion) in p.huellas {
+            self.indice.entry(hash).or_default().push((id, posicion));
         }
         self.fuentes.push(Fuente {
             id,
-            meta,
-            texto: texto.to_owned(),
-            palabras,
-            rangos: tokens.into_iter().map(|t| t.rango).collect(),
+            meta: p.meta,
+            texto: p.texto,
+            palabras: p.palabras,
+            rangos: p.rangos,
         });
         id
     }
@@ -124,5 +163,33 @@ impl Corpus {
     /// Busca las coincidencias de un documento con todas las fuentes.
     pub fn analizar(&self, documento: &Documento) -> Analisis {
         analisis::analizar(self, documento)
+    }
+}
+
+/// Una fuente ya tokenizada, con sus huellas, lista para entrar al índice.
+struct Preparada {
+    meta: MetaFuente,
+    texto: String,
+    palabras: Vec<u64>,
+    rangos: Vec<Range<usize>>,
+    huellas: Vec<(u64, u32)>,
+}
+
+impl Preparada {
+    fn new(meta: MetaFuente, texto: String, configuracion: Configuracion) -> Self {
+        let tokens = tokenizar(&texto);
+        let palabras: Vec<u64> = tokens.iter().map(|t| hash_palabra(&t.texto)).collect();
+        let hashes = shingles(&palabras, configuracion.k);
+        let huellas = winnowing(&hashes, configuracion.w)
+            .into_iter()
+            .map(|i| (hashes[i], u32::try_from(i).expect("fuente demasiado larga")))
+            .collect();
+        Self {
+            meta,
+            rangos: tokens.into_iter().map(|t| t.rango).collect(),
+            texto,
+            palabras,
+            huellas,
+        }
     }
 }
