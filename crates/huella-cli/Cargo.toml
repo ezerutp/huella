@@ -1,0 +1,17 @@
+[package]
+name = "huella-cli"
+description = "Línea de comandos de Huella."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "huella"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true
