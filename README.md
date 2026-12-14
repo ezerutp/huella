@@ -37,13 +37,23 @@ cargo build --release
 
 ## Uso
 
-Por ahora la línea de comandos solo lee documentos y muestra lo que detecta en ellos:
+Leer un documento y ver lo que se detecta en él:
 
 ```sh
 huella leer proyecto.docx                    # páginas, palabras, citas, bibliografía y avisos
 huella leer proyecto.pdf --salida bloques    # cada párrafo con su página, tipo y región
 huella leer proyecto.pdf --salida json       # el documento completo en JSON
 ```
+
+Compararlo contra una carpeta de tesis o artículos descargados (DOCX, PDF o TXT):
+
+```sh
+huella comparar proyecto.docx --contra fuentes/ --excluir-bibliografia
+huella comparar proyecto.docx --contra fuentes/ --excluir-citas --excluir-bibliografia --min-palabras 8
+```
+
+Muestra el índice de similitud y las fuentes que más aportan. Cada palabra se atribuye a una
+sola fuente, como en Turnitin.
 
 Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
 extractor interno (`--pdf interno`).
