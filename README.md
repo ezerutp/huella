@@ -4,7 +4,9 @@ Verificador de similitud académica **libre, gratuito y local**, escrito en Rust
 
 Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
 
-> **Estado:** en desarrollo temprano. Todavía no hay una versión utilizable.
+> **Estado:** en desarrollo. Ya se puede armar el corpus, analizar un documento y ver el reporte
+> desde la aplicación de escritorio o la línea de comandos; la búsqueda web y el asistente IA
+> llegan después.
 
 ## Qué hará
 
@@ -32,8 +34,36 @@ Requiere Rust 1.85 o superior.
 
 ```sh
 cargo build --release
-./target/release/huella --version
+./target/release/huella --version     # línea de comandos
+./target/release/huella-gui           # aplicación de escritorio
 ```
+
+En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-desktop-portal`, que ya traen GNOME y KDE).
+
+## Aplicación de escritorio
+
+`huella-gui` hace lo mismo que la línea de comandos sin usar la terminal:
+
+- **Analizar:** arrastra tu documento (DOCX, PDF con texto o TXT) o haz clic para elegirlo, revisa
+  las exclusiones (citas, bibliografía, carátula, coincidencias cortas) y pulsa *Analizar documento*.
+  Puedes sumar una carpeta con tus propias fuentes además del corpus.
+- **Reporte:** el texto con cada coincidencia resaltada y numerada por fuente. Al hacer clic en
+  una se abre la comparación lado a lado con el texto de la fuente. A la derecha están el índice,
+  el estimado de Turnitin (si calibraste), el reparto por tipo de fuente, un simulador de
+  exclusiones que recalcula sin volver a analizar y la lista de fuentes; al hacer clic en una,
+  solo se resalta esa. *Exportar* guarda el reporte en HTML, PDF o `.huella`.
+- **Corpus:** cuántos documentos tienes, el estado de cada repositorio y los trabajos en segundo
+  plano. *Actualizar corpus* cosecha lo nuevo (se puede pausar, reanudar o detener) y *Añadir
+  fuentes* indexa los documentos de una carpeta.
+- **Ajustes:** los parámetros del motor, la calibración contra Turnitin y dónde se guardan el
+  corpus y los análisis.
+
+Cada análisis se guarda solo como `.huella` y aparece en *Recientes*, en la barra lateral. Un
+`.huella` también se abre arrastrándolo a la ventana, con *Abrir archivo .huella…* o pasándolo
+como argumento: `huella-gui informe.huella`.
+
+La configuración vive en `gui.toml`, en la carpeta de configuración del sistema
+(`~/.config/huella/` en Linux), y los análisis en la carpeta de datos (`~/.local/share/huella/analisis/`).
 
 ## Uso
 
@@ -147,3 +177,6 @@ Los informes y documentos son privados: guárdalos fuera del repositorio.
 ## Licencia
 
 Disponible bajo [MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE), a tu elección.
+
+La aplicación incluye la tipografía [Inter](https://rsms.me/inter/), bajo la
+[SIL Open Font License 1.1](assets/fuentes/OFL-Inter.txt).

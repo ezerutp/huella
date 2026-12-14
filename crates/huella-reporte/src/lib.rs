@@ -13,7 +13,7 @@ mod iconos;
 mod metricas;
 pub mod pdf;
 mod resumen;
-mod vista;
+pub mod vista;
 
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -20,7 +20,7 @@ mod segmentar;
 mod sospechosos;
 
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -257,6 +257,58 @@ fn detectar_formato(bytes: &[u8], extension: &str) -> Result<Formato> {
             "formato .{otra} no soportado (usa DOCX, PDF o TXT)"
         ))),
     }
+}
+
+/// Extensiones que se leen al recorrer una carpeta.
+pub const EXTENSIONES: &[&str] = &["docx", "pdf", "txt"];
+
+/// Archivos DOCX, PDF y TXT de una carpeta y sus subcarpetas, ordenados.
+pub fn archivos(carpeta: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut pendientes = vec![carpeta.to_path_buf()];
+    let mut encontrados = Vec::new();
+    while let Some(dir) = pendientes.pop() {
+        for entrada in std::fs::read_dir(&dir)? {
+            let ruta = entrada?.path();
+            if ruta.is_dir() {
+                pendientes.push(ruta);
+            } else if ruta
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| EXTENSIONES.contains(&e.to_ascii_lowercase().as_str()))
+            {
+                encontrados.push(ruta);
+            }
+        }
+    }
+    encontrados.sort();
+    Ok(encontrados)
+}
+
+/// Lee varios archivos en paralelo y devuelve los resultados en el mismo orden.
+///
+/// # Panics
+///
+/// Si un hilo de lectura entra en pánico (un error de programación, no de un archivo).
+pub fn leer_varios(rutas: &[PathBuf], opciones: Opciones) -> Vec<Result<Documento>> {
+    let hilos = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let tamano = rutas.len().div_ceil(hilos).max(1);
+    std::thread::scope(|s| {
+        let tareas: Vec<_> = rutas
+            .chunks(tamano)
+            .map(|grupo| {
+                s.spawn(move || {
+                    grupo
+                        .iter()
+                        .map(|r| leer_con(r, opciones))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        tareas
+            .into_iter()
+            .flat_map(|t| t.join().expect("un hilo de lectura falló"))
+            .collect()
+    })
 }
 
 #[cfg(test)]

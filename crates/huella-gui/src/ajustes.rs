@@ -1,0 +1,207 @@
+//! Pantallas Ajustes y Asistente IA.
+
+use egui::Ui;
+
+use crate::app::App;
+use crate::componentes::{self, Estilo};
+use crate::config::{self, Config};
+use crate::iconos::Icono;
+use crate::tema::{self, PRIMARIO, TENUE, TEXTO};
+
+impl App {
+    pub fn pantalla_ajustes(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        componentes::encabezado(
+            ui,
+            "Ajustes",
+            "Cómo compara Huella y dónde guarda sus datos. Todo queda en tu equipo.",
+        );
+        ui.add_space(20.0);
+        let mut cambio = false;
+        let mut cambio_corpus = false;
+
+        componentes::tarjeta().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            componentes::titulo_tarjeta(
+                ui,
+                "Motor de comparación",
+                "Valores medidos contra informes reales de Turnitin. Cámbialos solo si sabes lo que haces.",
+            );
+            ui.add_space(14.0);
+            let c = &mut self.config;
+            for (titulo, desc, valor, rango) in [
+                (
+                    "Palabras por huella (k)",
+                    "Menos encuentra más coincidencias cortas; más, solo frases largas",
+                    &mut c.k,
+                    2..=20,
+                ),
+                (
+                    "Ventana (w)",
+                    "Cuántas huellas se guardan; 1 guarda todas",
+                    &mut c.w,
+                    1..=20,
+                ),
+                (
+                    "Hueco permitido",
+                    "Palabras distintas que se toleran dentro de una coincidencia",
+                    &mut c.hueco,
+                    0..=20,
+                ),
+                (
+                    "Fuentes que se comparan en detalle",
+                    "Las más parecidas del corpus",
+                    &mut c.max_fuentes,
+                    10..=2000,
+                ),
+            ] {
+                componentes::fila(ui, None, titulo, desc, |ui| {
+                    cambio |= ui.add(egui::DragValue::new(valor).range(rango)).changed();
+                });
+                ui.add_space(10.0);
+            }
+            ui.horizontal(|ui| {
+                if componentes::enlace(ui, "Volver a los valores recomendados", None, PRIMARIO)
+                    .clicked()
+                {
+                    let d = Config::default();
+                    c.k = d.k;
+                    c.w = d.w;
+                    c.hueco = d.hueco;
+                    c.max_fuentes = d.max_fuentes;
+                    cambio = true;
+                }
+            });
+            ui.add_space(8.0);
+            let texto = self.estimacion.as_ref().map_or_else(
+                || {
+                    "Sin calibrar: corre «huella calibrar --guardar» con informes reales de Turnitin para estimar su índice."
+                        .to_owned()
+                },
+                |e| {
+                    let puntos = format!("{:.1}", e.diferencia.abs()).replace('.', ",");
+                    let sentido = if e.diferencia < 0.0 { "menos" } else { "más" };
+                    let informes = if e.informes == 1 {
+                        "1 informe real".to_owned()
+                    } else {
+                        format!("{} informes reales", e.informes)
+                    };
+                    format!(
+                        "Calibrado con {informes} de Turnitin: Turnitin da en promedio {puntos} puntos {sentido} que Huella ({}).",
+                        e.ajuste
+                    )
+                },
+            );
+            ui.horizontal(|ui| {
+                ui.add(Icono::Info.imagen(TENUE, 16.0));
+                ui.label(tema::texto(texto, 12.5, TENUE));
+            });
+        });
+        ui.add_space(20.0);
+
+        componentes::tarjeta().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            componentes::titulo_tarjeta(ui, "Almacenamiento", "");
+            ui.add_space(12.0);
+            let ruta = self.config.ruta_corpus();
+            let mut elegir = false;
+            let mut por_defecto = false;
+            componentes::fila(
+                ui,
+                Some((Icono::Corpus, PRIMARIO)),
+                "Archivo del corpus",
+                &ruta.display().to_string(),
+                |ui| {
+                    if self.config.corpus.is_some() {
+                        por_defecto =
+                            componentes::enlace(ui, "Usar el de siempre", None, TENUE).clicked();
+                        ui.add_space(8.0);
+                    }
+                    elegir = componentes::boton(ui, "Cambiar…", Estilo::Secundario, None).clicked();
+                },
+            );
+            if elegir
+                && let Some(r) = rfd::FileDialog::new()
+                    .add_filter("Corpus de Huella", &["sqlite"])
+                    .set_file_name("corpus.sqlite")
+                    .save_file()
+            {
+                self.config.corpus = Some(r);
+                cambio = true;
+                cambio_corpus = true;
+            }
+            if por_defecto {
+                self.config.corpus = None;
+                cambio = true;
+                cambio_corpus = true;
+            }
+            ui.add_space(10.0);
+            componentes::fila(
+                ui,
+                Some((Icono::Historial, PRIMARIO)),
+                "Análisis guardados",
+                &config::carpeta_analisis().display().to_string(),
+                |ui| {
+                    if componentes::enlace(ui, "Olvidar recientes", None, TENUE).clicked() {
+                        self.config.recientes.clear();
+                        cambio = true;
+                    }
+                },
+            );
+        });
+        ui.add_space(20.0);
+
+        ui.columns(2, |c| {
+            proximamente(
+                &mut c[0],
+                Icono::Ia,
+                "Asistente IA",
+                "Explicaciones y sugerencias para reescribir con DeepSeek. La clave se guardará en el llavero del sistema, nunca en un archivo.",
+            );
+            proximamente(
+                &mut c[1],
+                Icono::Web,
+                "Búsqueda web",
+                "Buscar en internet las frases poco comunes del documento, sin enviar el texto completo.",
+            );
+        });
+
+        if cambio {
+            self.guardar_config(&ctx);
+        }
+        if cambio_corpus {
+            self.corpus = None;
+            self.resumen = None;
+            self.pedir_resumen(&ctx);
+        }
+    }
+
+    #[allow(clippy::unused_self)]
+    pub fn pantalla_ia(&mut self, ui: &mut Ui) {
+        componentes::encabezado(
+            ui,
+            "Asistente IA",
+            "Te explicará cada coincidencia y te ayudará a citar o reescribir con tus palabras.",
+        );
+        ui.add_space(20.0);
+        proximamente(
+            ui,
+            Icono::Ia,
+            "Llega en una próxima versión",
+            "Usará la API de DeepSeek con tu propia clave. Solo se enviarán los párrafos que elijas, nunca el documento completo. Mientras tanto, el reporte ya muestra cada coincidencia al lado de su fuente.",
+        );
+    }
+}
+
+fn proximamente(ui: &mut Ui, icono: Icono, titulo: &str, texto: &str) {
+    componentes::tarjeta().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.add(icono.imagen(PRIMARIO, 22.0));
+            ui.label(tema::negrita(titulo, 16.0, TEXTO));
+            componentes::pastilla(ui, "Próximamente", PRIMARIO, tema::PRIMARIO_CLARO);
+        });
+        ui.add_space(6.0);
+        ui.label(tema::texto(texto, 13.5, TENUE));
+    });
+}

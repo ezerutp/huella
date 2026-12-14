@@ -9,7 +9,7 @@ use huella_texto::{Clase, Region};
 use crate::Proyecto;
 
 /// Colores de las fuentes por orden de aporte: (fuerte, claro).
-pub(crate) const COLORES: [(&str, &str); 10] = [
+pub const COLORES: [(&str, &str); 10] = [
     ("#E5484D", "#FCE2E3"),
     ("#8E4EC6", "#EEE3F8"),
     ("#12A594", "#D9F3EF"),
@@ -24,7 +24,7 @@ pub(crate) const COLORES: [(&str, &str); 10] = [
 
 /// Un trozo del texto de un bloque.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Pieza<'a> {
+pub enum Pieza<'a> {
     Texto(&'a str),
     /// Texto atribuido a una fuente.
     Marca {
@@ -38,7 +38,7 @@ pub(crate) enum Pieza<'a> {
 
 /// Parte del documento bajo un título de nivel 1 o 2.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Seccion {
+pub struct Seccion {
     pub titulo: String,
     pub pagina: u32,
     pub palabras: usize,
@@ -52,7 +52,7 @@ impl Seccion {
 }
 
 #[allow(clippy::cast_precision_loss)]
-pub(crate) fn porcentaje(parte: usize, total: usize) -> f64 {
+pub fn porcentaje(parte: usize, total: usize) -> f64 {
     if total == 0 {
         0.0
     } else {
@@ -60,7 +60,8 @@ pub(crate) fn porcentaje(parte: usize, total: usize) -> f64 {
     }
 }
 
-pub(crate) struct Vista<'a> {
+#[derive(Debug)]
+pub struct Vista<'a> {
     pub proyecto: &'a Proyecto,
     pub resultado: Resultado,
     numeros: HashMap<FuenteId, usize>,
@@ -198,7 +199,9 @@ impl<'a> Vista<'a> {
                     coincidentes: 0,
                 });
             }
-            let s = secciones.last_mut().expect("hay al menos una sección");
+            let Some(s) = secciones.last_mut() else {
+                continue;
+            };
             s.palabras += self.bloques[b].len();
             s.coincidentes += self.resultado.atribucion[self.bloques[b].clone()]
                 .iter()
@@ -231,12 +234,12 @@ impl<'a> Vista<'a> {
 }
 
 /// `n` y la palabra en singular o plural: "1 fuente", "3 fuentes".
-pub(crate) fn cuenta(n: usize, singular: &str, plural: &str) -> String {
+pub fn cuenta(n: usize, singular: &str, plural: &str) -> String {
     format!("{n} {}", if n == 1 { singular } else { plural })
 }
 
 /// Descripción breve de las exclusiones aplicadas.
-pub(crate) fn describir_exclusiones(e: &huella_motor::Exclusiones) -> Vec<String> {
+pub fn describir_exclusiones(e: &huella_motor::Exclusiones) -> Vec<String> {
     let mut v = Vec::new();
     if e.citas {
         v.push("citas".to_owned());
@@ -263,7 +266,7 @@ pub(crate) fn describir_exclusiones(e: &huella_motor::Exclusiones) -> Vec<String
 }
 
 /// Fecha `AAAA-MM-DD` a partir de segundos desde 1970 (UTC).
-pub(crate) fn fecha(segundos: u64) -> String {
+pub fn fecha(segundos: u64) -> String {
     let dias = i64::try_from(segundos / 86_400).unwrap_or(0);
     // Algoritmo de Howard Hinnant para pasar días a fecha civil.
     let z = dias + 719_468;
