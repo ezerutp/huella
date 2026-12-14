@@ -6,6 +6,5 @@ Comment=Revisa la similitud de tu trabajo de investigación antes de entregarlo
 Exec=huella-gui %f
 Icon=huella
 Terminal=false
-Categories=Education;Office;
-MimeType=application/x-huella;
+Categories=Education;
 Keywords=similitud;plagio;tesis;turnitin;
