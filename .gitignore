@@ -1,0 +1,32 @@
+# Compilación
+/target
+
+# Documentación de trabajo (no se rastrea)
+*.md
+docs/
+# El README público sí se publica
+!/README.md
+
+# Documentos de prueba y reportes reales (privados)
+muestras/
+reportes/
+
+# Corpus descargado e índices (pesados y con licencias de terceros)
+corpus/
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Secretos y configuración local
+.env
+config.local.toml
+
+# Modelos locales
+modelos/
+*.onnx
+
+# Editor / sistema
+.idea/
+.vscode/
+*.swp
+.DS_Store

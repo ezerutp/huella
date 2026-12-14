@@ -1,0 +1,53 @@
+# Huella
+
+Verificador de similitud académica **libre, gratuito y local**, escrito en Rust.
+
+Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
+
+> **Estado:** en desarrollo temprano. Todavía no hay una versión utilizable.
+
+## Qué hará
+
+- **Índice de similitud** comparando contra un corpus local de tesis y artículos de acceso abierto (repositorios OAI-PMH como ALICIA – CONCYTEC y La Referencia, además de OpenAlex y CORE).
+- **Reporte resaltado** por fuente, con vista lado a lado de cada coincidencia.
+- **Exclusiones** configurables: citas, bibliografía y coincidencias menores a *N* palabras.
+- **Posibles paráfrasis**, detectadas con un modelo local, como indicador aparte del índice.
+- **Búsqueda web** opcional de frases poco comunes (SearXNG).
+- **Asistente opcional** compatible con la API de OpenAI (DeepSeek por defecto) que explica el reporte y orienta la reescritura. Solo envía los fragmentos marcados y solo si el usuario lo activa.
+- Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
+
+## Qué no es
+
+- No está afiliado a ningún servicio comercial de detección de similitud ni reemplaza sus resultados.
+- No puede ver trabajos privados de otros estudiantes que no se hayan publicado; el índice es una **estimación**.
+- No es un detector de texto generado por IA ni un parafraseador.
+
+## Privacidad
+
+Los documentos se procesan en tu computadora. El corpus se descarga solo para comparar en local y no se redistribuye.
+
+## Compilar
+
+Requiere Rust 1.85 o superior.
+
+```sh
+cargo build --release
+./target/release/huella --version
+```
+
+## Estructura
+
+| Crate | Responsabilidad |
+|---|---|
+| `huella-texto` | Lectura de DOCX y PDF, normalización y segmentación |
+| `huella-motor` | Huellas, coincidencias, exclusiones e índice |
+| `huella-corpus` | Cosecha de repositorios, descargas y almacenamiento |
+| `huella-web` | Búsqueda de frases en la web |
+| `huella-ia` | Paráfrasis y asistente opcional |
+| `huella-reporte` | Reportes HTML/PDF y archivos `.huella` |
+| `huella-cli` | Línea de comandos (`huella`) |
+| `huella-gui` | Aplicación de escritorio |
+
+## Licencia
+
+Disponible bajo [MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE), a tu elección.
