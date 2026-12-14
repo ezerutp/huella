@@ -256,6 +256,43 @@ fn buscar_parafrasis(
     Ok(informe.parafrasis)
 }
 
+/// Mensajes del asistente IA.
+pub enum MsgAsistente {
+    Avance(usize, usize),
+    Listo(Result<(huella_reporte::asistente::Asistente, Option<String>), String>),
+}
+
+/// Pide al asistente la explicación y las sugerencias.
+pub fn asistente(
+    ctx: &egui::Context,
+    cliente: huella_ia::Cliente,
+    envio: huella_ia::asistente::Envio,
+) -> Trabajo<MsgAsistente> {
+    Trabajo::lanzar(ctx, move |a| {
+        let r = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|rt| {
+                let tx = a.tx.clone();
+                let ctx = a.ctx.clone();
+                let aviso = move |av: huella_ia::asistente::Avance| {
+                    let _ = tx.send(MsgAsistente::Avance(av.hechas, av.total));
+                    ctx.request_repaint();
+                };
+                rt.block_on(huella_ia::asistente::consultar(
+                    &cliente,
+                    &envio,
+                    &huella_ia::asistente::Opciones::default(),
+                    &aviso,
+                ))
+                .map(|(asistente, _, error)| (asistente, error))
+                .map_err(|e| e.to_string())
+            });
+        a.enviar(MsgAsistente::Listo(r));
+    })
+}
+
 /// Prueba la conexión con el modelo de lenguaje.
 pub fn probar_ia(ctx: &egui::Context, cliente: huella_ia::Cliente) -> Trabajo<Result<(), String>> {
     Trabajo::lanzar(ctx, move |a| {

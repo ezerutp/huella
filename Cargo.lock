@@ -2211,6 +2211,7 @@ version = "0.1.0"
 dependencies = [
  "huella-corpus",
  "huella-motor",
+ "huella-reporte",
  "huella-texto",
  "reqwest",
  "serde",

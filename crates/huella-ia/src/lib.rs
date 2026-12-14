@@ -5,6 +5,7 @@
 //! equipo. Solo se envían los fragmentos necesarios: [`parafrasis::preparar`] elige en el
 //! equipo, sin red, los pares de pasajes que vale la pena consultar y cuántas palabras son.
 
+pub mod asistente;
 pub mod cliente;
 pub mod parafrasis;
 

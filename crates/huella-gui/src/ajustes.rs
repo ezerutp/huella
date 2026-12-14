@@ -6,7 +6,7 @@ use crate::app::App;
 use crate::componentes::{self, Estilo};
 use crate::config::{self, Config};
 use crate::iconos::Icono;
-use crate::tema::{self, PRIMARIO, TENUE, TEXTO};
+use crate::tema::{self, PRIMARIO, TENUE};
 
 impl App {
     pub fn pantalla_ajustes(&mut self, ui: &mut Ui) {
@@ -250,22 +250,6 @@ impl App {
             self.pedir_resumen(&ctx);
         }
     }
-
-    #[allow(clippy::unused_self)]
-    pub fn pantalla_ia(&mut self, ui: &mut Ui) {
-        componentes::encabezado(
-            ui,
-            "Asistente IA",
-            "Te explicará cada coincidencia y te ayudará a citar o reescribir con tus palabras.",
-        );
-        ui.add_space(20.0);
-        proximamente(
-            ui,
-            Icono::Ia,
-            "Llega en una próxima versión",
-            "Usará la API de DeepSeek con tu propia clave. Solo se enviarán los párrafos que elijas, nunca el documento completo. Mientras tanto, el reporte ya muestra cada coincidencia al lado de su fuente.",
-        );
-    }
 }
 
 impl App {
@@ -390,17 +374,4 @@ impl App {
         ui.add_space(20.0);
         cambio
     }
-}
-
-fn proximamente(ui: &mut Ui, icono: Icono, titulo: &str, texto: &str) {
-    componentes::tarjeta().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.add(icono.imagen(PRIMARIO, 22.0));
-            ui.label(tema::negrita(titulo, 16.0, TEXTO));
-            componentes::pastilla(ui, "Próximamente", PRIMARIO, tema::PRIMARIO_CLARO);
-        });
-        ui.add_space(6.0);
-        ui.label(tema::texto(texto, 13.5, TENUE));
-    });
 }

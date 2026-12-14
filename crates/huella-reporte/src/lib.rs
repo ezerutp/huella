@@ -6,6 +6,7 @@
 //! se exporta a HTML ([`html`]) o PDF ([`pdf`]).
 
 mod archivo;
+pub mod asistente;
 pub mod calibracion;
 mod error;
 pub mod html;
@@ -77,6 +78,9 @@ pub struct Proyecto {
     /// Posibles paráfrasis, si se buscaron. No suman al índice.
     #[serde(default)]
     pub parafrasis: Vec<Parafrasis>,
+    /// Explicación y sugerencias del asistente IA, si se pidieron.
+    #[serde(default)]
+    pub asistente: Option<asistente::Asistente>,
 }
 
 impl Proyecto {
@@ -141,6 +145,7 @@ impl Proyecto {
             fuentes,
             fragmentos,
             parafrasis: Vec::new(),
+            asistente: None,
         }
     }
 
