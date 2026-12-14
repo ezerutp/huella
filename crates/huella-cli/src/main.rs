@@ -1,6 +1,10 @@
 //! Línea de comandos de Huella.
 
+// Los comentarios de documentación son la ayuda de la CLI: van sin marcas de Markdown.
+#![allow(clippy::doc_markdown)]
+
 mod analizar;
+mod corpus;
 mod leer;
 
 use std::io::Write as _;
@@ -22,14 +26,18 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Comando {
-    /// Compara un documento contra los DOCX, PDF y TXT de una carpeta.
+    /// Compara un documento contra el corpus o los DOCX, PDF y TXT de una carpeta.
     #[command(alias = "comparar")]
     Analizar {
         /// Documento a revisar.
         documento: PathBuf,
-        /// Carpeta con las fuentes (se buscan también en subcarpetas).
-        #[arg(long)]
+        /// `corpus` (el corpus local), un archivo .sqlite de corpus o una carpeta con
+        /// fuentes (se buscan también en subcarpetas).
+        #[arg(long, default_value = "corpus")]
         contra: PathBuf,
+        /// Fuentes candidatas del corpus que se comparan en detalle.
+        #[arg(long, default_value_t = 300, value_name = "N")]
+        max_fuentes: usize,
         #[command(flatten)]
         exclusiones: ArgsExclusiones,
         #[command(flatten)]
@@ -54,6 +62,14 @@ enum Comando {
         #[arg(long, value_name = "ARCHIVO")]
         guardar: Option<PathBuf>,
     },
+    /// Corpus local de tesis y artículos: cosecha, estado y pausa.
+    Corpus {
+        /// Archivo del corpus (por defecto, HUELLA_CORPUS o la carpeta de datos del usuario).
+        #[arg(long, global = true, value_name = "ARCHIVO")]
+        base: Option<PathBuf>,
+        #[command(subcommand)]
+        accion: AccionCorpus,
+    },
     /// Lee un documento y muestra lo que se detectó en él.
     Leer {
         /// Archivo DOCX, PDF o TXT.
@@ -65,6 +81,57 @@ enum Comando {
         #[arg(long, value_enum, default_value_t = Pdf::Auto)]
         motor_pdf: Pdf,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum AccionCorpus {
+    /// Pide metadatos a los repositorios y descarga e indexa los PDF de educación. Se puede
+    /// cortar con Ctrl+C y vuelve a empezar donde quedó.
+    Cosechar {
+        /// Repositorios a cosechar (ver `huella corpus repositorios`); por defecto, todos.
+        #[arg(long = "repositorio", value_name = "CLAVE")]
+        repositorios: Vec<String>,
+        /// Registros nuevos como máximo por repositorio en esta corrida.
+        #[arg(long, value_name = "N")]
+        max_registros: Option<u64>,
+        /// Registros a descargar como máximo en esta corrida.
+        #[arg(long, value_name = "N")]
+        max_descargas: Option<u64>,
+        /// Solo metadatos, sin descargar.
+        #[arg(long, conflicts_with = "solo_descargas")]
+        solo_metadatos: bool,
+        /// Solo descargar lo ya cosechado.
+        #[arg(long)]
+        solo_descargas: bool,
+        /// Recorre los repositorios desde el principio para traer registros nuevos.
+        #[arg(long)]
+        actualizar: bool,
+        /// Descargas simultáneas.
+        #[arg(long, default_value_t = 6, value_name = "N")]
+        simultaneas: usize,
+        /// Segundos mínimos entre peticiones a un mismo sitio.
+        #[arg(long, default_value_t = 1.0, value_name = "SEGUNDOS")]
+        espera: f64,
+        /// Cómo extraer el texto de los PDF.
+        #[arg(long, value_enum, default_value_t = Pdf::Auto)]
+        motor_pdf: Pdf,
+    },
+    /// Documentos indexados, registros por estado y avance por repositorio.
+    Estado,
+    /// Pone en pausa la cosecha en curso.
+    Pausar,
+    /// Reanuda una cosecha en pausa.
+    Reanudar,
+    /// Agrega al corpus los DOCX, PDF y TXT de una carpeta.
+    Agregar {
+        carpeta: PathBuf,
+        #[arg(long, value_enum, default_value_t = Pdf::Auto)]
+        motor_pdf: Pdf,
+    },
+    /// Repositorios conocidos.
+    Repositorios,
+    /// Deja el índice en un solo bloque ordenado (se hace solo al terminar una cosecha).
+    Optimizar,
 }
 
 #[derive(Debug, Args)]
@@ -169,13 +236,19 @@ fn main() -> ExitCode {
             salidas,
             guardar,
             motor_pdf,
+            max_fuentes,
         } => analizar::analizar(
             &documento,
-            &contra,
+            &analizar::destino(&contra),
             motor_pdf.opciones(),
             exclusiones.exclusiones(),
+            max_fuentes,
         )
         .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
+        Comando::Corpus { base, accion } => {
+            let base = base.unwrap_or_else(huella_corpus::ruta_por_defecto);
+            corpus_accion(&base, accion)
+        }
         Comando::Abrir {
             archivo,
             exclusiones,
@@ -213,6 +286,64 @@ fn main() -> ExitCode {
             eprintln!("huella: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn corpus_accion(base: &Path, accion: AccionCorpus) -> Result<(), String> {
+    match accion {
+        AccionCorpus::Cosechar {
+            repositorios,
+            max_registros,
+            max_descargas,
+            solo_metadatos,
+            solo_descargas,
+            actualizar,
+            simultaneas,
+            espera,
+            motor_pdf,
+        } => {
+            let conocidas: Vec<&str> = huella_corpus::catalogo().iter().map(|r| r.clave).collect();
+            if let Some(r) = repositorios
+                .iter()
+                .find(|r| !conocidas.contains(&r.as_str()))
+            {
+                return Err(format!(
+                    "repositorio desconocido: {r} (conocidos: {})",
+                    conocidas.join(", ")
+                ));
+            }
+            let clave = |v: &str| std::env::var(v).ok().filter(|k| !k.is_empty());
+            corpus::cosechar(
+                base,
+                huella_corpus::OpcionesCosecha {
+                    repositorios,
+                    max_registros,
+                    max_descargas,
+                    metadatos: !solo_descargas,
+                    descargas: !solo_metadatos,
+                    actualizar,
+                    concurrencia: simultaneas,
+                    espera: std::time::Duration::from_secs_f64(espera.clamp(0.1, 60.0)),
+                    motor_pdf: motor_pdf.opciones().motor_pdf,
+                    openalex_api_key: clave("OPENALEX_API_KEY"),
+                    core_api_key: clave("CORE_API_KEY"),
+                },
+            )
+        }
+        AccionCorpus::Estado => {
+            escribir(&corpus::estado(base)?);
+            Ok(())
+        }
+        AccionCorpus::Pausar => corpus::pausar(base, true),
+        AccionCorpus::Reanudar => corpus::pausar(base, false),
+        AccionCorpus::Agregar { carpeta, motor_pdf } => {
+            corpus::agregar(base, &carpeta, motor_pdf.opciones())
+        }
+        AccionCorpus::Repositorios => {
+            escribir(&corpus::repositorios());
+            Ok(())
+        }
+        AccionCorpus::Optimizar => corpus::optimizar_base(base),
     }
 }
 

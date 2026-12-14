@@ -13,10 +13,12 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+huella-corpus.workspace = true
 huella-motor.workspace = true
 huella-reporte.workspace = true
 huella-texto.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

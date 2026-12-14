@@ -45,9 +45,40 @@ huella leer proyecto.pdf --salida bloques    # cada párrafo con su página, tip
 huella leer proyecto.pdf --salida json       # el documento completo en JSON
 ```
 
-Analizarlo contra una carpeta de tesis o artículos descargados (DOCX, PDF o TXT):
+### Corpus de tesis
+
+Huella arma en tu computadora una base de tesis y artículos de educación de acceso abierto,
+tomados de repositorios peruanos y latinoamericanos (ALICIA, UCV, ULADECH, UNAP, UPeU, UNSA,
+La Referencia, OpenAlex…):
 
 ```sh
+huella corpus repositorios                         # repositorios conocidos
+huella corpus cosechar                             # metadatos, descarga e indexado
+huella corpus cosechar --repositorio ucv --max-descargas 500
+huella corpus estado                               # documentos, registros y avance
+huella corpus pausar                               # desde otra terminal
+huella corpus reanudar
+huella corpus agregar mis-fuentes/                 # agregar tus propios PDF o DOCX
+huella corpus optimizar                            # ordenar el índice (se hace solo al cosechar)
+```
+
+La cosecha se puede cortar con Ctrl+C en cualquier momento y sigue donde quedó. Solo guarda
+el texto (comprimido) y sus huellas, no los PDF. Se identifica con un User-Agent del
+proyecto, espera al menos un segundo entre peticiones a un mismo sitio, respeta `robots.txt`
+y no intenta pasar las verificaciones anti-robots: esos ítems quedan como bloqueados. El
+corpus es para comparar en local y no se redistribuye.
+
+Por defecto se guarda en la carpeta de datos del usuario (`~/.local/share/huella/corpus.sqlite`
+en Linux); `--base` o la variable `HUELLA_CORPUS` usan otro archivo. OpenAlex funciona sin
+clave con un cupo diario compartido; con `OPENALEX_API_KEY` usa el tuyo. CORE necesita
+`CORE_API_KEY` (gratuita).
+
+### Analizar
+
+Contra el corpus local, o contra una carpeta de tesis o artículos (DOCX, PDF o TXT):
+
+```sh
+huella analizar proyecto.docx                     # contra el corpus local
 huella analizar proyecto.docx --contra fuentes/
 huella analizar proyecto.docx --contra fuentes/ --excluir-citas --excluir-bibliografia --min-palabras 8
 huella analizar proyecto.docx --contra fuentes/ --recomendadas --json
