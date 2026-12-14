@@ -479,6 +479,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "huella-motor",
+ "huella-reporte",
  "huella-texto",
  "serde_json",
 ]
@@ -508,6 +509,16 @@ dependencies = [
 [[package]]
 name = "huella-reporte"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+ "huella-motor",
+ "huella-texto",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "xxhash-rust",
+ "zip",
+]
 
 [[package]]
 name = "huella-texto"

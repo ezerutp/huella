@@ -76,13 +76,51 @@ pub struct MetaFuente {
     pub titulo: String,
     /// De dónde viene: URL, repositorio o ruta.
     pub origen: String,
+    #[serde(default)]
+    pub tipo: TipoFuente,
 }
 
 impl MetaFuente {
+    /// Fuente de tipo [`TipoFuente::Local`].
     pub fn new(titulo: impl Into<String>, origen: impl Into<String>) -> Self {
         Self {
             titulo: titulo.into(),
             origen: origen.into(),
+            tipo: TipoFuente::Local,
+        }
+    }
+
+    #[must_use]
+    pub fn con_tipo(mut self, tipo: TipoFuente) -> Self {
+        self.tipo = tipo;
+        self
+    }
+}
+
+/// De qué clase es una fuente, para el desglose del índice.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoFuente {
+    /// Tesis y trabajos de repositorios institucionales.
+    Repositorio,
+    /// Artículos y libros.
+    Publicacion,
+    /// Páginas web.
+    Internet,
+    /// Archivos de una carpeta local.
+    #[default]
+    Local,
+}
+
+impl TipoFuente {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            TipoFuente::Repositorio => "Repositorios",
+            TipoFuente::Publicacion => "Publicaciones",
+            TipoFuente::Internet => "Internet",
+            TipoFuente::Local => "Archivos locales",
         }
     }
 }
