@@ -12,7 +12,10 @@ macro_rules! w {
 }
 use std::process::ExitCode;
 
+mod comparar;
+
 use clap::{Parser, Subcommand, ValueEnum};
+use huella_motor::Exclusiones;
 use huella_texto::{Clase, Documento, MotorPdf, Opciones, Region};
 
 /// Verificador de similitud académica, libre y local.
@@ -36,6 +39,32 @@ enum Comando {
         #[arg(long, value_enum, default_value_t = Pdf::Auto)]
         pdf: Pdf,
     },
+    /// Compara un documento contra los DOCX, PDF y TXT de una carpeta.
+    Comparar {
+        /// Documento a revisar.
+        documento: PathBuf,
+        /// Carpeta con las fuentes (se buscan también en subcarpetas).
+        #[arg(long)]
+        contra: PathBuf,
+        /// No contar el texto entre comillas ni las citas en bloque.
+        #[arg(long)]
+        excluir_citas: bool,
+        /// No contar la bibliografía.
+        #[arg(long)]
+        excluir_bibliografia: bool,
+        /// No contar la carátula.
+        #[arg(long)]
+        excluir_caratula: bool,
+        /// No contar coincidencias de menos palabras que estas.
+        #[arg(long, default_value_t = 0)]
+        min_palabras: usize,
+        /// Cuántas fuentes mostrar.
+        #[arg(long, default_value_t = 10)]
+        mostrar: usize,
+        /// Cómo extraer el texto de los PDF.
+        #[arg(long, value_enum, default_value_t = Pdf::Auto)]
+        pdf: Pdf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -55,20 +84,60 @@ enum Pdf {
     Pdftotext,
 }
 
+impl Pdf {
+    fn opciones(self) -> Opciones {
+        let motor_pdf = match self {
+            Pdf::Auto => MotorPdf::Auto,
+            Pdf::Interno => MotorPdf::Interno,
+            Pdf::Pdftotext => MotorPdf::Pdftotext,
+        };
+        Opciones { motor_pdf }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.comando {
+        Comando::Comparar {
+            documento,
+            contra,
+            excluir_citas,
+            excluir_bibliografia,
+            excluir_caratula,
+            min_palabras,
+            mostrar,
+            pdf,
+        } => {
+            let parametros = comparar::Parametros {
+                documento: &documento,
+                carpeta: &contra,
+                opciones: pdf.opciones(),
+                exclusiones: Exclusiones {
+                    citas: excluir_citas,
+                    bibliografia: excluir_bibliografia,
+                    caratula: excluir_caratula,
+                    min_palabras,
+                    ..Exclusiones::default()
+                },
+                mostrar,
+            };
+            match comparar::comparar(&parametros) {
+                Ok(texto) => {
+                    escribir(&texto);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("huella: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Comando::Leer {
             archivo,
             salida,
             pdf,
         } => {
-            let motor_pdf = match pdf {
-                Pdf::Auto => MotorPdf::Auto,
-                Pdf::Interno => MotorPdf::Interno,
-                Pdf::Pdftotext => MotorPdf::Pdftotext,
-            };
-            let doc = match huella_texto::leer_con(&archivo, Opciones { motor_pdf }) {
+            let doc = match huella_texto::leer_con(&archivo, pdf.opciones()) {
                 Ok(d) => d,
                 Err(e) => {
                     eprintln!("huella: {}: {e}", archivo.display());
