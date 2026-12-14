@@ -1,1 +1,1 @@
-doc-valid-idents = ["VuFind", "OpenAlex", "DSpace", "WinAnsi", "WinAnsiEncoding", "SQLite", "PubMed", "SearXNG", ".."]
+doc-valid-idents = ["VuFind", "OpenAlex", "DSpace", "WinAnsi", "WinAnsiEncoding", "SQLite", "PubMed", "SearXNG", "DeepSeek", "OpenAI", ".."]

@@ -4,8 +4,9 @@
 # Documentación de trabajo (no se rastrea)
 *.md
 docs/
-# El README público sí se publica
+# El README público y los prompts del modelo sí se publican
 !/README.md
+!/crates/huella-ia/prompts/*.md
 
 # Documentos de prueba y reportes reales (privados)
 muestras/

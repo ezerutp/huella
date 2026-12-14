@@ -152,6 +152,9 @@ pub struct ResumenRepositorio {
 }
 
 /// Una página web descargada antes (o que falló).
+/// Palabras mínimas de una línea para entrar en el índice de párrafos.
+pub const PALABRAS_PARRAFO: usize = 20;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaginaWeb {
     pub documento: Option<i64>,
@@ -476,7 +479,16 @@ impl Almacen {
                  documento INTEGER,
                  error TEXT,
                  fecha INTEGER NOT NULL
-             );",
+             );
+             CREATE VIRTUAL TABLE IF NOT EXISTS parrafos USING fts5(
+                 texto, content='', tokenize='unicode61 remove_diacritics 2'
+             );
+             CREATE TABLE IF NOT EXISTS parrafos_origen (
+                 id INTEGER PRIMARY KEY,
+                 documento INTEGER NOT NULL,
+                 linea INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS parrafos_hechos (documento INTEGER PRIMARY KEY);",
         )?;
         let configuracion = Configuracion::default();
         let almacen = Self {
@@ -1174,6 +1186,97 @@ impl Almacen {
             MetaFuente::new(titulo, origen).con_tipo(tipo_desde(&tipo)),
             texto,
         )))
+    }
+
+    /// Documentos que aún no están en el índice de párrafos.
+    pub fn parrafos_pendientes(&self) -> Result<u64> {
+        let n: i64 = self.con().query_row(
+            "SELECT count(*) FROM documentos
+             WHERE id NOT IN (SELECT documento FROM parrafos_hechos)",
+            [],
+            |f| f.get(0),
+        )?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
+    /// Agrega al índice de párrafos (búsqueda por palabras, para la paráfrasis) los documentos
+    /// que faltan. Se indexan las líneas de al menos [`PALABRAS_PARRAFO`] palabras. `aviso`
+    /// recibe los documentos hechos y el total. Devuelve cuántos se indexaron.
+    pub fn indexar_parrafos(&self, aviso: &dyn Fn(u64, u64)) -> Result<u64> {
+        let pendientes: Vec<i64> = {
+            let con = self.con();
+            let mut q = con.prepare(
+                "SELECT id FROM documentos
+                 WHERE id NOT IN (SELECT documento FROM parrafos_hechos) ORDER BY id",
+            )?;
+            q.query_map([], |f| f.get(0))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        let total = pendientes.len() as u64;
+        let mut hechos = 0;
+        for lote in pendientes.chunks(50) {
+            let mut con = self.con();
+            let tx = con.transaction()?;
+            for &id in lote {
+                let comprimido: Vec<u8> =
+                    tx.query_row("SELECT texto FROM documentos WHERE id = ?1", [id], |f| {
+                        f.get(0)
+                    })?;
+                let texto =
+                    String::from_utf8(zstd::decode_all(comprimido.as_slice())?).unwrap_or_default();
+                for (n, linea) in texto.lines().enumerate() {
+                    if linea.split_whitespace().count() < PALABRAS_PARRAFO {
+                        continue;
+                    }
+                    tx.execute(
+                        "INSERT INTO parrafos_origen (documento, linea) VALUES (?1, ?2)",
+                        params![id, i64::try_from(n).unwrap_or(i64::MAX)],
+                    )?;
+                    let fila = tx.last_insert_rowid();
+                    tx.execute(
+                        "INSERT INTO parrafos (rowid, texto) VALUES (?1, ?2)",
+                        params![fila, linea],
+                    )?;
+                }
+                tx.execute("INSERT INTO parrafos_hechos (documento) VALUES (?1)", [id])?;
+            }
+            tx.commit()?;
+            hechos += lote.len() as u64;
+            aviso(hechos, total);
+        }
+        Ok(total)
+    }
+
+    /// Párrafos del corpus que comparten más de las `palabras` dadas (ya normalizadas), de más
+    /// a menos parecido: documento y número de línea.
+    pub fn parrafos_parecidos(&self, palabras: &[String], max: usize) -> Result<Vec<(i64, usize)>> {
+        let terminos: Vec<String> = palabras
+            .iter()
+            .filter(|p| !p.is_empty() && p.chars().all(char::is_alphanumeric))
+            .map(|p| format!("\"{p}\""))
+            .collect();
+        if terminos.is_empty() || max == 0 {
+            return Ok(Vec::new());
+        }
+        let con = self.con();
+        let mut q = con.prepare_cached(
+            "SELECT o.documento, o.linea FROM parrafos p
+             JOIN parrafos_origen o ON o.id = p.rowid
+             WHERE parrafos MATCH ?1 ORDER BY rank LIMIT ?2",
+        )?;
+        let filas = q.query_map(
+            params![
+                terminos.join(" OR "),
+                i64::try_from(max).unwrap_or(i64::MAX)
+            ],
+            |f| Ok((f.get::<_, i64>(0)?, f.get::<_, i64>(1)?)),
+        )?;
+        let mut res = Vec::new();
+        for f in filas {
+            let (d, l) = f?;
+            res.push((d, usize::try_from(l).unwrap_or(0)));
+        }
+        Ok(res)
     }
 
     /// Documentos por tipo (`tesis`, `articulo`, `local`…), de más a menos.

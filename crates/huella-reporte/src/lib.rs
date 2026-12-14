@@ -18,7 +18,7 @@ pub mod vista;
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use huella_motor::{Analisis, Corpus, Exclusiones, FuenteId, MetaFuente, Resultado};
+use huella_motor::{Analisis, Corpus, Exclusiones, FuenteId, MetaFuente, Parafrasis, Resultado};
 use huella_texto::Documento;
 use serde::{Deserialize, Serialize};
 
@@ -74,6 +74,9 @@ pub struct Proyecto {
     pub fuentes: Vec<FuenteGuardada>,
     /// Un fragmento por cada tramo de `analisis.tramos`, en el mismo orden.
     pub fragmentos: Vec<Fragmento>,
+    /// Posibles paráfrasis, si se buscaron. No suman al índice.
+    #[serde(default)]
+    pub parafrasis: Vec<Parafrasis>,
 }
 
 impl Proyecto {
@@ -137,6 +140,7 @@ impl Proyecto {
             exclusiones,
             fuentes,
             fragmentos,
+            parafrasis: Vec::new(),
         }
     }
 

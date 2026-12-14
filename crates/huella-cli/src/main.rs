@@ -51,6 +51,12 @@ enum Comando {
         motor_pdf: Pdf,
         #[command(flatten)]
         web: ArgsWeb,
+        /// Busca también paráfrasis con un modelo de lenguaje por API (DeepSeek por defecto).
+        /// Envía al proveedor los pasajes candidatos del documento y de las fuentes; la clave
+        /// va en DEEPSEEK_API_KEY (u otro proveedor con HUELLA_IA_URL, HUELLA_IA_MODELO y
+        /// HUELLA_IA_CLAVE).
+        #[arg(long)]
+        parafrasis: bool,
     },
     /// Abre un análisis guardado (.huella) y lo muestra o exporta.
     Abrir {
@@ -316,6 +322,7 @@ fn main() -> ExitCode {
             motor_pdf,
             max_fuentes,
             web,
+            parafrasis,
         } => analizar::analizar(
             &documento,
             &analizar::destino(&contra),
@@ -323,6 +330,7 @@ fn main() -> ExitCode {
             exclusiones.exclusiones(),
             max_fuentes,
             web.opciones(motor_pdf.opciones().motor_pdf),
+            parafrasis,
         )
         .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
         Comando::Calibrar(args) => calibrar_accion(&args),

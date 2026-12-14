@@ -20,6 +20,8 @@ const CONFIGURACION: &str = "configuracion.json";
 const RESULTADO: &str = "resultado.json";
 const FUENTES: &str = "fuentes.json";
 const FRAGMENTOS: &str = "fragmentos.json";
+/// Opcional: los archivos anteriores a la búsqueda de paráfrasis no lo tienen.
+const PARAFRASIS: &str = "parafrasis.json";
 
 /// Guarda el proyecto en un archivo `.huella`.
 pub fn guardar(proyecto: &Proyecto, ruta: impl AsRef<Path>) -> Result<()> {
@@ -50,6 +52,9 @@ pub fn a_bytes(proyecto: &Proyecto) -> Result<Vec<u8>> {
     parte(RESULTADO, &proyecto.resultado())?;
     parte(FUENTES, &proyecto.fuentes)?;
     parte(FRAGMENTOS, &proyecto.fragmentos)?;
+    if !proyecto.parafrasis.is_empty() {
+        parte(PARAFRASIS, &proyecto.parafrasis)?;
+    }
     zip.finish()?;
     Ok(buf.into_inner())
 }
@@ -67,6 +72,11 @@ pub fn desde_bytes(bytes: &[u8]) -> Result<Proyecto> {
         exclusiones: leer(&mut zip, CONFIGURACION)?,
         fuentes: leer(&mut zip, FUENTES)?,
         fragmentos: leer(&mut zip, FRAGMENTOS)?,
+        parafrasis: if zip.index_for_name(PARAFRASIS).is_some() {
+            leer(&mut zip, PARAFRASIS)?
+        } else {
+            Vec::new()
+        },
         manifest,
     })
 }

@@ -161,3 +161,22 @@ impl TipoFuente {
         }
     }
 }
+
+/// Un pasaje del documento que dice lo mismo que una fuente con otras palabras, según un
+/// modelo de lenguaje.
+///
+/// Es un indicador aparte: no suma al índice de similitud.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Parafrasis {
+    /// Índice del bloque en `Documento::bloques`.
+    pub bloque: u32,
+    /// Bytes del pasaje en el texto del bloque.
+    pub rango: std::ops::Range<usize>,
+    pub fuente: MetaFuente,
+    /// Pasaje de la fuente.
+    pub texto_fuente: String,
+    /// Confianza del modelo, de 0 a 1.
+    pub confianza: f32,
+    /// Por qué el modelo cree que es paráfrasis.
+    pub motivo: String,
+}

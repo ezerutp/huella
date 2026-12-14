@@ -66,6 +66,11 @@ pub struct App {
     pub detalle_web: Option<String>,
     pub prueba_web: Option<Trabajo<Result<usize, String>>>,
     pub resultado_prueba_web: Option<Result<usize, String>>,
+    /// Clave que se está escribiendo en Ajustes (se borra al guardarla en el llavero).
+    pub clave_ia: String,
+    pub clave_ia_guardada: bool,
+    pub prueba_ia: Option<Trabajo<Result<(), String>>>,
+    pub resultado_prueba_ia: Option<Result<(), String>>,
     pub estimacion: Option<Estimacion>,
     aviso: Option<(String, bool, f64)>,
     /// Solo para desarrollo: `HUELLA_CAPTURA=ruta.ppm` guarda la ventana y cierra la app.
@@ -128,6 +133,10 @@ impl App {
             detalle_web: None,
             prueba_web: None,
             resultado_prueba_web: None,
+            clave_ia: String::new(),
+            clave_ia_guardada: crate::config::clave::leer().is_some(),
+            prueba_ia: None,
+            resultado_prueba_ia: None,
             estimacion: Estimacion::leer(&ruta_estimacion()),
             aviso: None,
             captura: std::env::var_os("HUELLA_CAPTURA").map(|r| (PathBuf::from(r), 0)),
@@ -335,6 +344,17 @@ impl App {
 
         self.atender_cosecha(ctx);
 
+        if let Some(t) = &self.prueba_ia
+            && let Some(msgs) = t.recibir()
+        {
+            let llego = !msgs.is_empty();
+            for m in msgs {
+                self.resultado_prueba_ia = Some(m);
+            }
+            if llego {
+                self.prueba_ia = None;
+            }
+        }
         if let Some(t) = &self.prueba_web
             && let Some(msgs) = t.recibir()
         {

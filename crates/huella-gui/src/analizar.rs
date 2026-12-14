@@ -239,23 +239,29 @@ impl App {
                     |ui| componentes::interruptor(ui, &mut self.config.usar_web, true).changed(),
                 );
                 ui.add_space(10.0);
-                for (icono, titulo, desc) in [
-                    (
-                        Icono::Parafrasis,
-                        "Detectar paráfrasis",
-                        "Modelo local, aparte del índice · próximamente",
-                    ),
-                    (
-                        Icono::Ia,
-                        "Asistente IA",
-                        "Sugerencias para reescribir · próximamente",
-                    ),
-                ] {
-                    componentes::fila(ui, Some((icono, tema::DESACTIVADO)), titulo, desc, |ui| {
-                        componentes::interruptor(ui, &mut false, false)
-                    });
-                    ui.add_space(10.0);
-                }
+                let desc_parafrasis = format!(
+                    "Envía a {} los pasajes que se parecen a una fuente; aparte del índice",
+                    self.config.ia_modelo
+                );
+                cambio |= componentes::fila(
+                    ui,
+                    Some((Icono::Parafrasis, PRIMARIO)),
+                    "Detectar paráfrasis",
+                    &desc_parafrasis,
+                    |ui| {
+                        componentes::interruptor(ui, &mut self.config.usar_parafrasis, true)
+                            .changed()
+                    },
+                );
+                ui.add_space(10.0);
+                componentes::fila(
+                    ui,
+                    Some((Icono::Ia, tema::DESACTIVADO)),
+                    "Asistente IA",
+                    "Sugerencias para reescribir · próximamente",
+                    |ui| componentes::interruptor(ui, &mut false, false),
+                );
+                ui.add_space(10.0);
             });
         });
         if cambio {
@@ -369,6 +375,10 @@ impl App {
                         if self.config.usar_web {
                             etapas.insert(2, (Etapa::Web, "Buscar en la web"));
                         }
+                        if self.config.usar_parafrasis {
+                            let n = etapas.len();
+                            etapas.insert(n - 1, (Etapa::Parafrasis, "Paráfrasis"));
+                        }
                         let actual = self.etapa;
                         let leido = self.cargado.is_some();
                         ui.horizontal(|ui| {
@@ -397,13 +407,14 @@ impl App {
                             (_, Some(Etapa::Buscar)) => 0.3,
                             (_, Some(Etapa::Web)) => 0.5,
                             (_, Some(Etapa::Comparar)) => 0.7,
+                            (_, Some(Etapa::Parafrasis)) => 0.8,
                             (_, Some(Etapa::Reporte)) => 0.95,
                             (true, None) => 0.25,
                             (false, None) => 0.0,
                         };
                         ui.add_space(6.0);
                         componentes::barra(ui, fraccion, PRIMARIO, 6.0);
-                        if self.etapa == Some(Etapa::Web)
+                        if matches!(self.etapa, Some(Etapa::Web | Etapa::Parafrasis))
                             && let Some(d) = &self.detalle_web
                         {
                             ui.add_space(4.0);
@@ -441,7 +452,7 @@ impl App {
             return;
         };
         let corpus = self.config.ruta_corpus();
-        let pedido = Pedido {
+        let mut pedido = Pedido {
             archivo: ruta
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
@@ -452,7 +463,18 @@ impl App {
             exclusiones: self.config.exclusiones(),
             max_fuentes: self.config.max_fuentes,
             web: self.config.web().map(|w| (self.config.ruta_corpus(), w)),
+            parafrasis: None,
         };
+        if self.config.usar_parafrasis {
+            match self.config.cliente_ia() {
+                Ok(c) => pedido.parafrasis = Some(c),
+                Err(e) => self.avisar(
+                    ctx,
+                    format!("Sin búsqueda de paráfrasis: {e}. Configúrala en Ajustes."),
+                    true,
+                ),
+            }
+        }
         self.detalle_web = None;
         self.etapa = Some(Etapa::Buscar);
         self.analisis = Some(trabajos::analizar(ctx, pedido));

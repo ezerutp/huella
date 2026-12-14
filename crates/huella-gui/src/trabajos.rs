@@ -86,6 +86,7 @@ pub enum Etapa {
     Buscar,
     Web,
     Comparar,
+    Parafrasis,
     Reporte,
 }
 
@@ -109,6 +110,8 @@ pub struct Pedido {
     pub max_fuentes: usize,
     /// Búsqueda web: el corpus donde guardar búsquedas y páginas, y las opciones.
     pub web: Option<(PathBuf, huella_web::Opciones)>,
+    /// Búsqueda de paráfrasis con el modelo de lenguaje.
+    pub parafrasis: Option<huella_ia::Cliente>,
 }
 
 pub fn analizar(ctx: &egui::Context, pedido: Pedido) -> Trabajo<MsgAnalisis> {
@@ -170,14 +173,99 @@ fn analizar_en_hilo(p: Pedido, a: &Aviso<MsgAnalisis>) -> Result<Proyecto, Strin
         );
     }
     a.enviar(MsgAnalisis::Etapa(Etapa::Comparar));
+    let mut parafrasis = Vec::new();
+    if let Some(cliente) = &p.parafrasis {
+        a.enviar(MsgAnalisis::Etapa(Etapa::Parafrasis));
+        match buscar_parafrasis(&p, &analisis, &corpus, cliente, a) {
+            Ok(encontradas) => parafrasis = encontradas,
+            Err(e) => a.enviar(MsgAnalisis::Aviso(format!(
+                "No se pudieron buscar paráfrasis: {e}. El resto del reporte está completo."
+            ))),
+        }
+    }
     a.enviar(MsgAnalisis::Etapa(Etapa::Reporte));
-    Ok(Proyecto::nuevo(
-        &p.archivo,
-        p.documento,
-        &corpus,
-        analisis,
-        p.exclusiones,
-    ))
+    let mut proyecto = Proyecto::nuevo(&p.archivo, p.documento, &corpus, analisis, p.exclusiones);
+    proyecto.parafrasis = parafrasis;
+    Ok(proyecto)
+}
+
+/// Elige los pasajes candidatos (en todo el corpus y en la carpeta) y pregunta al modelo.
+fn buscar_parafrasis(
+    p: &Pedido,
+    analisis: &huella_motor::Analisis,
+    corpus: &Corpus,
+    cliente: &huella_ia::Cliente,
+    a: &Aviso<MsgAnalisis>,
+) -> Result<Vec<huella_motor::Parafrasis>, String> {
+    use huella_ia::parafrasis::{self, EnAlmacen, EnMemoria, Fuentes, Varias};
+    let almacen = match &p.corpus {
+        Some(base) => Some(Almacen::abrir(base).map_err(|e| e.to_string())?),
+        None => None,
+    };
+    if let Some(al) = &almacen {
+        let tx = a.tx.clone();
+        let ctx = a.ctx.clone();
+        al.indexar_parrafos(&move |hechos, total| {
+            let _ = tx.send(MsgAnalisis::Web(format!(
+                "Preparando el índice de párrafos (solo la primera vez): {hechos} de {total}"
+            )));
+            ctx.request_repaint();
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    let mut fuentes: Vec<Box<dyn Fuentes + '_>> = Vec::new();
+    if let Some(al) = &almacen {
+        fuentes.push(Box::new(EnAlmacen::new(al)));
+    }
+    // Las fuentes en memoria que no están en el almacén: la carpeta y las páginas web.
+    if p.carpeta.is_some() || almacen.is_none() {
+        fuentes.push(Box::new(EnMemoria::new(corpus)));
+    }
+    let opciones = parafrasis::Opciones::default();
+    let pares = parafrasis::preparar(&p.documento, analisis, &mut Varias(fuentes), &opciones);
+    let palabras: usize = pares.iter().map(parafrasis::Par::palabras).sum();
+    a.enviar(MsgAnalisis::Web(format!(
+        "Enviando {} pares de pasajes ({palabras} palabras) a {}",
+        pares.len(),
+        cliente.modelo()
+    )));
+    if pares.is_empty() {
+        return Ok(Vec::new());
+    }
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let tx = a.tx.clone();
+    let ctx = a.ctx.clone();
+    let aviso = move |av: parafrasis::Avance| {
+        let _ = tx.send(MsgAnalisis::Web(format!(
+            "Consultando al modelo: {} de {} ({palabras} palabras)",
+            av.hechas, av.total
+        )));
+        ctx.request_repaint();
+    };
+    let informe = runtime
+        .block_on(parafrasis::consultar(cliente, &pares, &opciones, &aviso))
+        .map_err(|e| e.to_string())?;
+    if let Some(e) = &informe.error {
+        a.enviar(MsgAnalisis::Aviso(format!(
+            "Búsqueda de paráfrasis incompleta: {e}"
+        )));
+    }
+    Ok(informe.parafrasis)
+}
+
+/// Prueba la conexión con el modelo de lenguaje.
+pub fn probar_ia(ctx: &egui::Context, cliente: huella_ia::Cliente) -> Trabajo<Result<(), String>> {
+    Trabajo::lanzar(ctx, move |a| {
+        let r = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|rt| rt.block_on(cliente.probar()).map_err(|e| e.to_string()));
+        a.enviar(r);
+    })
 }
 
 fn buscar_en_web(

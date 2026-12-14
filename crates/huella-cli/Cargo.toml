@@ -19,6 +19,7 @@ huella-motor.workspace = true
 huella-reporte.workspace = true
 huella-texto.workspace = true
 huella-web.workspace = true
+huella-ia.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 
