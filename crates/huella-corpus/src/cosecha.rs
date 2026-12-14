@@ -265,14 +265,13 @@ async fn cosechar_repositorio(ctx: &Contexto, repo: &Repositorio) -> Result<bool
 /// En OAI-PMH el identificador suele ser `hdl.handle.net/…`, que solo redirige al
 /// repositorio: se pide directo la página del ítem en el repositorio.
 fn con_pagina_directa(mut r: Registro, repo: &Repositorio) -> Registro {
-    if let (Origen::Oai { url }, Some(handle)) = (&repo.origen, r.handle()) {
-        if let Ok(base) = Url::parse(url) {
-            if let Some(host) = base.host_str() {
-                let directa = format!("{}://{host}/handle/{handle}", base.scheme());
-                if !r.enlaces.contains(&directa) {
-                    r.enlaces.insert(0, directa);
-                }
-            }
+    if let (Origen::Oai { url }, Some(handle)) = (&repo.origen, r.handle())
+        && let Ok(base) = Url::parse(url)
+        && let Some(host) = base.host_str()
+    {
+        let directa = format!("{}://{host}/handle/{handle}", base.scheme());
+        if !r.enlaces.contains(&directa) {
+            r.enlaces.insert(0, directa);
         }
     }
     r
@@ -283,10 +282,10 @@ async fn descargar(ctx: &Contexto) {
         if !seguir(ctx).await {
             return;
         }
-        if let Some(max) = ctx.opciones.max_descargas {
-            if ctx.procesados.fetch_add(1, Ordering::SeqCst) >= max {
-                return;
-            }
+        if let Some(max) = ctx.opciones.max_descargas
+            && ctx.procesados.fetch_add(1, Ordering::SeqCst) >= max
+        {
+            return;
         }
         let pendiente = match en_base(&ctx.almacen, Almacen::tomar_pendiente).await {
             Ok(p) => p,

@@ -91,10 +91,10 @@ fn clasificar(c: &Crudo, anterior: Option<&str>, con_estilos: bool) -> Clase {
     if c.tabla {
         return Clase::CeldaDeTabla;
     }
-    if !c.indice {
-        if let Some(nivel) = c.nivel_titulo {
-            return Clase::Titulo { nivel };
-        }
+    if !c.indice
+        && let Some(nivel) = c.nivel_titulo
+    {
+        return Clase::Titulo { nivel };
     }
     if c.estilo_cita || (c.sangrado && termina_en_referencia(&c.texto)) {
         return Clase::CitaEnBloque;

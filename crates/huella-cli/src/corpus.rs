@@ -196,7 +196,7 @@ fn miles(n: u64) -> String {
     let digitos = n.to_string();
     let mut s = String::new();
     for (i, c) in digitos.chars().enumerate() {
-        if i > 0 && (digitos.len() - i) % 3 == 0 {
+        if i > 0 && (digitos.len() - i).is_multiple_of(3) {
             s.push(' ');
         }
         s.push(c);

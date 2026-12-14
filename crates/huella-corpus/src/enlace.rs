@@ -27,10 +27,8 @@ pub fn pdf_en_pagina(html: &str, base: &Url) -> Option<Url> {
                 let es_pdf = atributos
                     .iter()
                     .any(|(k, v)| k == "name" && v.eq_ignore_ascii_case("citation_pdf_url"));
-                if es_pdf {
-                    if let Some(u) = valor(&atributos, "content").and_then(|c| absoluta(&c)) {
-                        return Some(u);
-                    }
+                if es_pdf && let Some(u) = valor(&atributos, "content").and_then(|c| absoluta(&c)) {
+                    return Some(u);
                 }
             }
             "a" | "link" => {

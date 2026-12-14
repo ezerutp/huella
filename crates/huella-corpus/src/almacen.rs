@@ -356,7 +356,7 @@ fn contar_en_segmentos(con: &Connection, segmentos: &[i64], claves: &[i64]) -> R
 
 /// Huellas guardadas como `u64` en little endian.
 fn desde_blob(blob: &[u8]) -> impl Iterator<Item = u64> + '_ {
-    blob.chunks_exact(8).map(|c| {
+    blob.as_chunks::<8>().0.iter().map(|c| {
         let mut b = [0u8; 8];
         b.copy_from_slice(c);
         u64::from_le_bytes(b)
@@ -395,10 +395,10 @@ impl Almacen {
     /// Abre (o crea) el corpus en `ruta`.
     pub fn abrir(ruta: impl AsRef<Path>) -> Result<Self> {
         let ruta = ruta.as_ref();
-        if let Some(carpeta) = ruta.parent() {
-            if !carpeta.as_os_str().is_empty() {
-                std::fs::create_dir_all(carpeta)?;
-            }
+        if let Some(carpeta) = ruta.parent()
+            && !carpeta.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(carpeta)?;
         }
         let mut almacen = Self::con_conexion(Connection::open(ruta)?)?;
         almacen.ruta = Some(ruta.to_path_buf());

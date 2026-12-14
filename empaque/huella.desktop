@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Huella
+GenericName=Verificador de similitud
+Comment=Revisa la similitud de tu trabajo de investigación antes de entregarlo
+Exec=huella-gui %f
+Icon=huella
+Terminal=false
+Categories=Education;Office;
+MimeType=application/x-huella;
+Keywords=similitud;plagio;tesis;turnitin;

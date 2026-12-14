@@ -129,13 +129,13 @@ impl Red {
                 let final_ = respuesta.url().clone();
                 // reqwest no sigue una redirección cuyo `Location` no es una URL válida (por
                 // ejemplo, con bytes Latin-1 sin codificar, como devuelven algunos DSpace).
-                if estado.is_redirection() {
-                    if let Some(destino) = destino_redireccion(&respuesta, &final_) {
-                        saltos += 1;
-                        if saltos <= 5 {
-                            actual = destino;
-                            continue 'redireccion;
-                        }
+                if estado.is_redirection()
+                    && let Some(destino) = destino_redireccion(&respuesta, &final_)
+                {
+                    saltos += 1;
+                    if saltos <= 5 {
+                        actual = destino;
+                        continue 'redireccion;
                     }
                 }
                 if !estado.is_success() {
