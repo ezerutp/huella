@@ -110,6 +110,27 @@ huella abrir analisis.huella --recomendadas --html reporte.html
 Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
 extractor interno (`--motor-pdf interno`).
 
+### Calibrar contra Turnitin
+
+Para saber cuánto se parece Huella a Turnitin hace falta un informe real (PDF) del mismo
+documento. `herramientas/turnitin.py` lo convierte en un archivo de referencia con el índice,
+las fuentes y cada frase marcada (necesita poppler, `tesseract` con el idioma español y
+Pillow):
+
+```sh
+herramientas/turnitin.py informe.pdf trabajo.docx > trabajo.turnitin.json
+huella calibrar trabajo.turnitin.json                 # recall, precisión y diferencia de índice
+huella calibrar *.turnitin.json --barrido             # prueba valores de k, w y frases comunes
+huella calibrar *.turnitin.json --guardar             # guarda la diferencia media
+```
+
+Con una diferencia guardada, `huella analizar` agrega una línea "Turnitin est." con el índice
+que daría Turnitin según esa medición. Depende del corpus: conviene volver a medir cuando crece.
+
+El recall "alcanzable" cuenta solo lo que Turnitin encontró en dominios que están en el
+corpus: lo demás (trabajos de estudiantes, sitios que no se cosechan) Huella no lo puede ver.
+Los informes y documentos son privados: guárdalos fuera del repositorio.
+
 ## Estructura
 
 | Crate | Responsabilidad |

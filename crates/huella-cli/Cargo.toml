@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+dirs.workspace = true
 huella-corpus.workspace = true
 huella-motor.workspace = true
 huella-reporte.workspace = true

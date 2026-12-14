@@ -59,7 +59,7 @@ impl Analisis {
 pub(crate) fn analizar(corpus: &Corpus, documento: &Documento) -> Analisis {
     let configuracion = corpus.configuracion();
     let (palabras, hashes) = palabras_del_documento(documento);
-    let exactas = coincidencias_exactas(corpus, &hashes, configuracion.k);
+    let exactas = coincidencias_exactas(corpus, &hashes, configuracion.k, configuracion.comun);
     let tramos = fundir(exactas, configuracion.hueco);
     Analisis {
         configuracion,
@@ -95,12 +95,16 @@ fn palabras_del_documento(documento: &Documento) -> (Vec<PalabraDocumento>, Vec<
 /// Extiende cada semilla mientras las palabras coincidan. Devuelve coincidencias exactas
 /// (pueden solaparse entre fuentes, nunca en la misma diagonal de una fuente).
 #[allow(clippy::many_single_char_names)]
-fn coincidencias_exactas(corpus: &Corpus, documento: &[u64], k: usize) -> Vec<Tramo> {
+fn coincidencias_exactas(corpus: &Corpus, documento: &[u64], k: usize, comun: usize) -> Vec<Tramo> {
     let mut exactas = Vec::new();
     // Fin (en el documento) de la última coincidencia de cada fuente y diagonal.
     let mut fin_por_diagonal: HashMap<(FuenteId, i64), usize> = HashMap::new();
     for (i, huella) in shingles(documento, k).into_iter().enumerate() {
-        for &(fuente, j) in corpus.buscar(huella) {
+        let apariciones = corpus.buscar(huella);
+        if comun > 0 && fuentes_distintas(apariciones, comun + 1) > comun {
+            continue;
+        }
+        for &(fuente, j) in apariciones {
             let j = j as usize;
             let diagonal = i64::try_from(i).unwrap_or(i64::MAX)
                 - i64::from(u32::try_from(j).unwrap_or(u32::MAX));
@@ -134,6 +138,22 @@ fn coincidencias_exactas(corpus: &Corpus, documento: &[u64], k: usize) -> Vec<Tr
         }
     }
     exactas
+}
+
+/// Fuentes distintas en `apariciones` (ordenadas por fuente), contando hasta `tope`.
+fn fuentes_distintas(apariciones: &[(FuenteId, u32)], tope: usize) -> usize {
+    let mut n = 0;
+    let mut ultima = None;
+    for &(fuente, _) in apariciones {
+        if ultima != Some(fuente) {
+            n += 1;
+            ultima = Some(fuente);
+            if n >= tope {
+                break;
+            }
+        }
+    }
+    n
 }
 
 /// Funde las coincidencias de una misma fuente separadas por `hueco` palabras o menos,

@@ -43,7 +43,8 @@ impl Exclusiones {
         }
     }
 
-    fn excluye(&self, p: &PalabraDocumento) -> bool {
+    /// La palabra no cuenta por citas, bibliografía o carátula.
+    pub fn excluye(&self, p: &PalabraDocumento) -> bool {
         (self.citas && p.cita)
             || (self.bibliografia && p.region == Region::Bibliografia)
             || (self.caratula && p.region == Region::Caratula)

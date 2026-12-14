@@ -804,6 +804,7 @@ name = "huella-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "dirs",
  "huella-corpus",
  "huella-motor",
  "huella-reporte",

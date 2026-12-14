@@ -84,6 +84,11 @@ pub struct Configuracion {
     pub w: usize,
     /// Palabras distintas toleradas entre dos tramos de la misma fuente para fundirlos.
     pub hueco: usize,
+    /// Un shingle que está en más fuentes que estas es una frase común ("antes, durante y
+    /// después de la lectura") y no inicia una coincidencia por sí solo; dentro de un tramo
+    /// copiado más largo sí cuenta. 0 = sin límite.
+    #[serde(default)]
+    pub comun: usize,
 }
 
 impl Default for Configuracion {
@@ -92,6 +97,7 @@ impl Default for Configuracion {
             k: 5,
             w: 4,
             hueco: 2,
+            comun: 0,
         }
     }
 }

@@ -6,6 +6,7 @@
 //! se exporta a HTML ([`html`]) o PDF ([`pdf`]).
 
 mod archivo;
+pub mod calibracion;
 mod error;
 pub mod html;
 mod iconos;

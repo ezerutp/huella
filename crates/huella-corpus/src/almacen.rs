@@ -233,6 +233,15 @@ fn hash_contenido(texto: &str) -> String {
 
 type Cuentas = std::collections::HashMap<i64, usize>;
 
+/// Dominio de una URL, en minúsculas y sin `www.`.
+pub fn dominio(url: &str) -> Option<String> {
+    let resto = url.split_once("://")?.1;
+    let host = resto.split(['/', '?', '#']).next()?.split(':').next()?;
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    (!host.is_empty()).then(|| host.to_string())
+}
+
 /// Filas que se escriben entre confirmaciones al fusionar segmentos.
 const TANDA: usize = 1_000_000;
 /// Filas que se leen de cada segmento por vez al fusionar.
@@ -1034,6 +1043,18 @@ impl Almacen {
     /// Un corpus en memoria con las fuentes candidatas del documento, listo para
     /// [`Corpus::analizar`].
     pub fn corpus_para(&self, documento: &Documento, max: usize) -> Result<Corpus> {
+        let mut corpus = Corpus::new(self.configuracion);
+        corpus.agregar_textos(self.textos_para(documento, max)?);
+        Ok(corpus)
+    }
+
+    /// Texto y datos de las fuentes candidatas para `documento`, para armar un [`Corpus`]
+    /// con otra configuración (por ejemplo, al calibrar).
+    pub fn textos_para(
+        &self,
+        documento: &Documento,
+        max: usize,
+    ) -> Result<Vec<(MetaFuente, String)>> {
         let candidatos = self.candidatos(documento, max)?;
         let mut comprimidos = Vec::with_capacity(candidatos.len());
         {
@@ -1058,9 +1079,21 @@ impl Almacen {
                 texto,
             ));
         }
-        let mut corpus = Corpus::new(self.configuracion);
-        corpus.agregar_textos(textos);
-        Ok(corpus)
+        Ok(textos)
+    }
+
+    /// Dominios de donde vienen los documentos del corpus (sin `www.`).
+    pub fn dominios(&self) -> Result<std::collections::BTreeSet<String>> {
+        let con = self.con();
+        let mut q = con.prepare("SELECT DISTINCT origen FROM documentos")?;
+        let filas = q.query_map([], |f| f.get::<_, String>(0))?;
+        let mut res = std::collections::BTreeSet::new();
+        for fila in filas {
+            if let Some(h) = dominio(&fila?) {
+                res.insert(h);
+            }
+        }
+        Ok(res)
     }
 
     // -----------------------------------------------------------------------------------
