@@ -2150,7 +2150,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "huella-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clap",
  "dirs",
@@ -2166,7 +2166,7 @@ dependencies = [
 
 [[package]]
 name = "huella-corpus"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "huella-motor",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "huella-gui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "eframe",
@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "huella-ia"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "huella-corpus",
  "huella-motor",
@@ -2222,7 +2222,7 @@ dependencies = [
 
 [[package]]
 name = "huella-motor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "criterion",
  "huella-texto",
@@ -2232,7 +2232,7 @@ dependencies = [
 
 [[package]]
 name = "huella-reporte"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flate2",
  "huella-motor",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "huella-texto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "pdf-extract",
  "quick-xml 0.42.0",
@@ -2258,7 +2258,7 @@ dependencies = [
 
 [[package]]
 name = "huella-web"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "huella-corpus",
  "huella-motor",

@@ -481,34 +481,40 @@ fn banner_revision(ui: &mut Ui, r: &mut Estado, vista: &Vista<'_>) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             // Primero los enlaces, a la derecha; el texto ocupa lo que queda y se parte en
-            // líneas si no entra.
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let nombre = if vista.proyecto.documento.formato == huella_texto::Formato::Docx {
-                    "Exportar DOCX revisado"
-                } else {
-                    "Exportar texto revisado"
-                };
-                if componentes::enlace(ui, nombre, Some(Icono::Descargar), EXITO).clicked() {
-                    r.exportar_revisado = true;
-                }
-                if pendientes > 0 {
-                    ui.add_space(12.0);
-                    if componentes::enlace(ui, "Reanalizar", Some(Icono::Buscar), EXITO).clicked() {
-                        r.reanalizar = true;
-                    }
-                }
-                ui.add_space(12.0);
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Icono::Check.imagen(EXITO, 16.0));
-                    let texto = match (n, pendientes) {
-                        (1, 0) => "1 párrafo revisado, ya analizado.".to_owned(),
-                        (_, 0) => format!("{n} párrafos revisados, ya analizados."),
-                        (1, _) => "1 párrafo revisado, sin reanalizar.".to_owned(),
-                        (_, p) if p == n => format!("{n} párrafos revisados, sin reanalizar."),
-                        (_, p) => format!("{n} párrafos revisados, {p} sin reanalizar."),
+            // líneas si no entra. El `horizontal` de fuera limita el alto a una fila: un
+            // `with_layout` suelto en un padre vertical se queda con todo el alto que queda.
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let nombre = if vista.proyecto.documento.formato == huella_texto::Formato::Docx
+                    {
+                        "Exportar DOCX revisado"
+                    } else {
+                        "Exportar texto revisado"
                     };
-                    ui.add(egui::Label::new(tema::texto(texto, 13.0, EXITO)).wrap());
-                });
+                    if componentes::enlace(ui, nombre, Some(Icono::Descargar), EXITO).clicked() {
+                        r.exportar_revisado = true;
+                    }
+                    if pendientes > 0 {
+                        ui.add_space(12.0);
+                        if componentes::enlace(ui, "Reanalizar", Some(Icono::Buscar), EXITO)
+                            .clicked()
+                        {
+                            r.reanalizar = true;
+                        }
+                    }
+                    ui.add_space(12.0);
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(Icono::Check.imagen(EXITO, 16.0));
+                        let texto = match (n, pendientes) {
+                            (1, 0) => "1 párrafo revisado, ya analizado.".to_owned(),
+                            (_, 0) => format!("{n} párrafos revisados, ya analizados."),
+                            (1, _) => "1 párrafo revisado, sin reanalizar.".to_owned(),
+                            (_, p) if p == n => format!("{n} párrafos revisados, sin reanalizar."),
+                            (_, p) => format!("{n} párrafos revisados, {p} sin reanalizar."),
+                        };
+                        ui.add(egui::Label::new(tema::texto(texto, 13.0, EXITO)).wrap());
+                    });
+                })
             });
         });
     ui.add_space(8.0);
