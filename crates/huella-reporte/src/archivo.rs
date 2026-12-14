@@ -22,6 +22,8 @@ const FUENTES: &str = "fuentes.json";
 const FRAGMENTOS: &str = "fragmentos.json";
 /// Opcional: los archivos anteriores a la búsqueda de paráfrasis no lo tienen.
 const PARAFRASIS: &str = "parafrasis.json";
+/// Opcional: explicación y sugerencias del asistente.
+const ASISTENTE: &str = "asistente.json";
 
 /// Guarda el proyecto en un archivo `.huella`.
 pub fn guardar(proyecto: &Proyecto, ruta: impl AsRef<Path>) -> Result<()> {
@@ -55,6 +57,9 @@ pub fn a_bytes(proyecto: &Proyecto) -> Result<Vec<u8>> {
     if !proyecto.parafrasis.is_empty() {
         parte(PARAFRASIS, &proyecto.parafrasis)?;
     }
+    if let Some(a) = &proyecto.asistente {
+        parte(ASISTENTE, a)?;
+    }
     zip.finish()?;
     Ok(buf.into_inner())
 }
@@ -76,6 +81,11 @@ pub fn desde_bytes(bytes: &[u8]) -> Result<Proyecto> {
             leer(&mut zip, PARAFRASIS)?
         } else {
             Vec::new()
+        },
+        asistente: if zip.index_for_name(ASISTENTE).is_some() {
+            Some(leer(&mut zip, ASISTENTE)?)
+        } else {
+            None
         },
         manifest,
     })

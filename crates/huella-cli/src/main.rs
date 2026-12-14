@@ -4,6 +4,7 @@
 #![allow(clippy::doc_markdown)]
 
 mod analizar;
+mod asistente;
 mod calibrar;
 mod corpus;
 mod leer;
@@ -70,6 +71,24 @@ enum Comando {
         /// Guarda el análisis con las nuevas exclusiones.
         #[arg(long, value_name = "ARCHIVO")]
         guardar: Option<PathBuf>,
+    },
+    /// Pide al asistente IA que explique un análisis guardado y oriente cada fragmento.
+    ///
+    /// Envía al modelo (DeepSeek por defecto) la tabla de secciones y los fragmentos que
+    /// coinciden con el texto de su fuente, nunca el documento completo. La respuesta se guarda
+    /// en el mismo .huella. Clave en DEEPSEEK_API_KEY (u otro proveedor con HUELLA_IA_URL,
+    /// HUELLA_IA_MODELO y HUELLA_IA_CLAVE).
+    Asistente {
+        /// Archivo .huella (de `huella analizar --guardar`).
+        archivo: PathBuf,
+        /// Fragmentos que se consultan como mucho (los más largos).
+        #[arg(long, default_value_t = 30, value_name = "N")]
+        max_fragmentos: usize,
+        /// Solo muestra lo que se enviaría, sin enviar nada.
+        #[arg(long)]
+        simular: bool,
+        #[command(flatten)]
+        salidas: ArgsSalidas,
     },
     /// Compara Huella con informes de Turnitin (archivos de herramientas/turnitin.py).
     Calibrar(ArgsCalibrar),
@@ -333,6 +352,17 @@ fn main() -> ExitCode {
             parafrasis,
         )
         .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
+        Comando::Asistente {
+            archivo,
+            max_fragmentos,
+            simular,
+            salidas,
+        } => asistente::ejecutar(&archivo, max_fragmentos, simular).and_then(|p| match p {
+            Some(p) if salidas.html.is_some() || salidas.pdf.is_some() => {
+                entregar(&p, &salidas, None)
+            }
+            _ => Ok(()),
+        }),
         Comando::Calibrar(args) => calibrar_accion(&args),
         Comando::Corpus { base, accion } => {
             let base = base.unwrap_or_else(huella_corpus::ruta_por_defecto);

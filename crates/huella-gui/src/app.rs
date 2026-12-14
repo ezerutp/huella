@@ -55,6 +55,11 @@ pub struct App {
     pub etapa: Option<Etapa>,
     pub reporte: Option<Reporte>,
     pub apertura: Option<Trabajo<Result<Proyecto, String>>>,
+    /// Archivo `.huella` que se está abriendo.
+    ruta_apertura: Option<PathBuf>,
+    /// Archivo del que vino el reporte abierto (si se abrió un `.huella`); los cambios, como
+    /// la respuesta del asistente, se guardan ahí.
+    pub ruta_reporte: Option<PathBuf>,
     pub corpus: Option<EstadoCorpus>,
     pub resumen: Option<Trabajo<Result<EstadoCorpus, String>>>,
     pub resumen_pedido: f64,
@@ -71,6 +76,10 @@ pub struct App {
     pub clave_ia_guardada: bool,
     pub prueba_ia: Option<Trabajo<Result<(), String>>>,
     pub resultado_prueba_ia: Option<Result<(), String>>,
+    pub envio_asistente: Option<crate::asistente::EnvioPreparado>,
+    pub trabajo_asistente: Option<Trabajo<crate::trabajos::MsgAsistente>>,
+    /// Consultas hechas y total mientras el asistente trabaja.
+    pub avance_asistente: Option<(usize, usize)>,
     pub estimacion: Option<Estimacion>,
     aviso: Option<(String, bool, f64)>,
     /// Solo para desarrollo: `HUELLA_CAPTURA=ruta.ppm` guarda la ventana y cierra la app.
@@ -123,6 +132,8 @@ impl App {
             etapa: None,
             reporte: None,
             apertura: None,
+            ruta_apertura: None,
+            ruta_reporte: None,
             corpus: None,
             resumen: None,
             resumen_pedido: f64::NEG_INFINITY,
@@ -137,6 +148,9 @@ impl App {
             clave_ia_guardada: crate::config::clave::leer().is_some(),
             prueba_ia: None,
             resultado_prueba_ia: None,
+            envio_asistente: None,
+            trabajo_asistente: None,
+            avance_asistente: None,
             estimacion: Estimacion::leer(&ruta_estimacion()),
             aviso: None,
             captura: std::env::var_os("HUELLA_CAPTURA").map(|r| (PathBuf::from(r), 0)),
@@ -183,6 +197,7 @@ impl App {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("huella"));
         if es_proyecto {
+            self.ruta_apertura = Some(ruta.clone());
             self.apertura = Some(trabajos::abrir_proyecto(ctx, ruta));
         } else {
             self.pantalla = Pantalla::Analizar;
@@ -212,7 +227,7 @@ impl App {
     }
 
     /// Guarda solo el análisis en la carpeta de datos y lo agrega a los recientes.
-    fn guardar_reciente(&mut self, ctx: &egui::Context, proyecto: &Proyecto) {
+    pub fn guardar_reciente(&mut self, ctx: &egui::Context, proyecto: &Proyecto) {
         let carpeta = config::carpeta_analisis();
         let base = Path::new(&proyecto.manifest.archivo)
             .file_stem()
@@ -290,6 +305,7 @@ impl App {
                         match m {
                             Ok(p) => {
                                 self.reporte = Some(Reporte::new(p));
+                                self.ruta_reporte = self.ruta_apertura.take();
                                 self.pantalla = Pantalla::Reporte;
                             }
                             Err(e) => self.avisar(ctx, format!("No se pudo abrir: {e}"), true),
@@ -311,6 +327,7 @@ impl App {
                     MsgAnalisis::Listo(p) => {
                         self.guardar_reciente(ctx, &p);
                         self.reporte = Some(Reporte::new(*p));
+                        self.ruta_reporte = None;
                         self.pantalla = Pantalla::Reporte;
                         self.etapa = None;
                         self.analisis = None;
@@ -344,6 +361,7 @@ impl App {
 
         self.atender_cosecha(ctx);
 
+        self.atender_asistente(ctx);
         if let Some(t) = &self.prueba_ia
             && let Some(msgs) = t.recibir()
         {
@@ -654,7 +672,10 @@ impl App {
         let ocupado = self.lectura.is_some()
             || self.analisis.is_some()
             || self.apertura.is_some()
-            || self.resumen.is_some();
+            || self.resumen.is_some()
+            || self.trabajo_asistente.is_some()
+            || self.prueba_web.is_some()
+            || self.prueba_ia.is_some();
         let Some((ruta, cuadros)) = &mut self.captura else {
             return;
         };

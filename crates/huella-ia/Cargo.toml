@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 huella-corpus.workspace = true
 huella-motor.workspace = true
+huella-reporte.workspace = true
 huella-texto.workspace = true
 reqwest.workspace = true
 serde.workspace = true

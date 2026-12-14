@@ -58,6 +58,7 @@ p.excluido{font-size:13px;margin:12px 0 0;color:var(--suave)}
 .datos a{color:var(--suave)}
 .fuentes .pct{font-weight:700;color:var(--c)}
 .parafrasis{border:1px solid var(--borde);border-radius:10px;padding:14px 16px;margin:14px 0}.parafrasis .confianza{background:#EEF0FF;color:#4F46E5;font-weight:700;border-radius:999px;padding:2px 10px;margin-right:8px;font-size:13px}.parafrasis .motivo{color:var(--suave);font-size:13px;margin:6px 0}.parafrasis .columnas{display:grid;grid-template-columns:1fr 1fr;gap:16px}.parafrasis h4{font-size:12px;color:var(--suave);text-transform:uppercase;margin:8px 0 4px}
+.secciones-ia{padding-left:18px}.secciones-ia li{margin:6px 0}.peso{border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}.peso.alto{background:#FEE4E2;color:#B42318}.peso.medio{background:#FEF0C7;color:#B54708}.peso.bajo{background:#D1FADF;color:#027A48}.asistente blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--borde);color:var(--suave)}
 .explica{color:var(--suave);font-size:13px;margin:12px 0 0}
 table.secciones{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
 .secciones th{text-align:left;color:var(--suave);font-size:12px;font-weight:600;padding:8px;border-bottom:1px solid var(--borde)}

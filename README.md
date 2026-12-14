@@ -5,8 +5,8 @@ Verificador de similitud académica **libre, gratuito y local**, escrito en Rust
 Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
 
 > **Estado:** en desarrollo. Ya se puede armar el corpus, analizar un documento y ver el reporte
-> desde la aplicación de escritorio o la línea de comandos, con búsqueda web y detección de
-> paráfrasis opcionales; el asistente IA llega después.
+> desde la aplicación de escritorio o la línea de comandos, con búsqueda web, detección de
+> paráfrasis y asistente IA opcionales.
 
 ## Qué hará
 
@@ -15,7 +15,7 @@ Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tes
 - **Exclusiones** configurables: citas, bibliografía y coincidencias menores a *N* palabras.
 - **Posibles paráfrasis**, confirmadas por un modelo de lenguaje por API (DeepSeek por defecto), como indicador aparte del índice.
 - **Búsqueda web** opcional de frases poco comunes, con tu propia instancia de SearXNG.
-- **Asistente opcional** compatible con la API de OpenAI (DeepSeek por defecto) que explica el reporte y orienta la reescritura. Solo envía los fragmentos marcados y solo si el usuario lo activa.
+- **Asistente IA opcional** (DeepSeek por defecto, o cualquier API compatible con la de OpenAI) que explica el reporte por secciones y orienta la revisión de cada fragmento, sin escribir por el estudiante. Solo envía los fragmentos que coinciden, y solo cuando el usuario lo pide.
 - Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
 
 ## Qué no es
@@ -55,6 +55,9 @@ En Linux, el diálogo para elegir archivos usa el portal de escritorio (`xdg-des
 - **Corpus:** cuántos documentos tienes, el estado de cada repositorio y los trabajos en segundo
   plano. *Actualizar corpus* cosecha lo nuevo (se puede pausar, reanudar o detener) y *Añadir
   fuentes* indexa los documentos de una carpeta.
+- **Asistente IA:** muestra qué se va a enviar (secciones, fragmentos y cuántas palabras) y,
+  al pedirlo, explica el reporte por secciones y orienta cada fragmento. La respuesta se guarda
+  con el análisis.
 - **Ajustes:** los parámetros del motor, la calibración contra Turnitin, la búsqueda web
   (dirección de SearXNG, con un botón para probarla), el modelo de lenguaje (dirección, modelo y
   clave, que se guarda en el llavero del sistema) y dónde se guardan el corpus y los análisis.
@@ -209,6 +212,34 @@ HUELLA_IA_URL=http://localhost:11434/v1 HUELLA_IA_MODELO=qwen2.5 huella analizar
 En la aplicación la clave se guarda en el llavero del sistema (Secret Service en Linux, Llavero
 en macOS, Administrador de credenciales en Windows), nunca en un archivo.
 
+### Asistente IA
+
+El asistente lee un análisis guardado y responde dos cosas:
+
+- **Explicación por secciones:** dónde está el peso del índice (cuántos puntos aporta cada
+  sección, no solo su porcentaje), por qué suele pasar en esa clase de sección y por dónde
+  empezar a revisar.
+- **Orientación por fragmento:** qué clase de coincidencia es (frase técnica, definición,
+  cita, dato o párrafo parecido), por qué coincide, qué hacer y una idea corta para empezar.
+
+No reescribe el texto ni da frases para pegar, y no propone cambiar palabras por sinónimos para
+bajar el número: orienta hacia citar bien y redactar con voz propia. Huella además lo controla
+en código: si una idea copia el texto o la fuente se descarta, y si es larga se corta. Las
+instrucciones están en `crates/huella-ia/prompts/`.
+
+Se envían la tabla de secciones y hasta 30 fragmentos que coinciden, cada uno con el texto de
+su fuente (en un proyecto típico, unas 2 000 palabras); nunca el documento completo. Usa la misma
+configuración que la paráfrasis:
+
+```sh
+huella analizar proyecto.docx --guardar analisis.huella
+huella asistente analisis.huella --simular            # solo muestra qué se enviaría
+huella asistente analisis.huella --html reporte.html  # consulta y guarda la respuesta
+```
+
+La respuesta queda guardada en el `.huella` y aparece en la pantalla *Asistente IA* de la
+aplicación y en la pestaña *Asistente* del reporte HTML.
+
 ### Calibrar contra Turnitin
 
 Para saber cuánto se parece Huella a Turnitin hace falta un informe real (PDF) del mismo
@@ -238,7 +269,7 @@ Los informes y documentos son privados: guárdalos fuera del repositorio.
 | `huella-motor` | Huellas, coincidencias, exclusiones e índice |
 | `huella-corpus` | Cosecha de repositorios, descargas y almacenamiento |
 | `huella-web` | Búsqueda de frases en la web |
-| `huella-ia` | Paráfrasis con un modelo de lenguaje por API y, más adelante, el asistente |
+| `huella-ia` | Paráfrasis y asistente con un modelo de lenguaje por API |
 | `huella-reporte` | Reportes HTML/PDF y archivos `.huella` |
 | `huella-cli` | Línea de comandos (`huella`) |
 | `huella-gui` | Aplicación de escritorio |

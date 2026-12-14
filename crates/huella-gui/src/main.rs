@@ -7,6 +7,7 @@
 mod ajustes;
 mod analizar;
 mod app;
+mod asistente;
 mod componentes;
 mod config;
 mod corpus;

@@ -72,10 +72,14 @@ pub fn generar(proyecto: &Proyecto) -> String {
             proyecto.parafrasis.len()
         );
     }
+    if proyecto.asistente.is_some() {
+        h.push_str("<button data-panel=\"asistente\">Asistente</button>");
+    }
     h.push_str("</nav>\n");
     documento(&mut h, &v);
     secciones(&mut h, &v);
     parafrasis(&mut h, proyecto);
+    asistente(&mut h, proyecto);
     h.push_str("</section>\n<aside class=\"lateral\">\n");
     indice(&mut h, &v);
     avisos(&mut h, &v);
@@ -233,6 +237,74 @@ fn parafrasis(h: &mut String, proyecto: &Proyecto) {
             esc(&p.texto_fuente),
             esc(&origen_visible(&p.fuente.origen)),
         );
+    }
+    h.push_str("</div>\n");
+}
+
+/// Explicación del asistente y orientación para cada fragmento.
+fn asistente(h: &mut String, proyecto: &Proyecto) {
+    let Some(a) = &proyecto.asistente else {
+        return;
+    };
+    let e = &a.explicacion;
+    let _ = write!(
+        h,
+        "<div id=\"asistente\" class=\"panel asistente\">\n<p class=\"explica\">Explicación y \
+         sugerencias de {} (IA). Orientan la revisión: tú decides y redactas.</p>\n<p>{}</p>\n",
+        esc(&a.modelo),
+        esc(&e.resumen)
+    );
+    if !e.secciones.is_empty() {
+        h.push_str("<h3>Por sección</h3>\n<ul class=\"secciones-ia\">");
+        for s in &e.secciones {
+            let clase = match s.peso {
+                crate::asistente::Peso::Alto => "alto",
+                crate::asistente::Peso::Medio => "medio",
+                crate::asistente::Peso::Bajo => "bajo",
+            };
+            let _ = write!(
+                h,
+                "<li><span class=\"peso {clase}\">{}</span> <strong>{}</strong>: {}</li>",
+                s.peso.nombre(),
+                esc(&s.titulo),
+                esc(&s.comentario)
+            );
+        }
+        h.push_str("</ul>\n");
+    }
+    if !e.prioridades.is_empty() {
+        h.push_str("<h3>Por dónde empezar</h3>\n<ol>");
+        for p in &e.prioridades {
+            let _ = write!(h, "<li>{}</li>", esc(p));
+        }
+        h.push_str("</ol>\n");
+    }
+    if !a.sugerencias.is_empty() {
+        h.push_str("<h3>Fragmentos</h3>\n");
+    }
+    for s in &a.sugerencias {
+        let _ = write!(
+            h,
+            "<div class=\"parafrasis\"><div class=\"fila\"><span class=\"confianza\">{}</span>\
+             <strong>p. {} · {}</strong></div><blockquote>{}</blockquote>\
+             <p class=\"motivo\">Coincide con: {}</p><p><strong>Por qué:</strong> {}</p>\
+             <p><strong>Qué cambiar:</strong> {}</p>",
+            s.tipo.nombre(),
+            s.pagina,
+            esc(&s.seccion),
+            esc(&s.texto),
+            esc(&s.fuente),
+            esc(&s.por_que),
+            esc(&s.que_cambiar)
+        );
+        if !s.idea.is_empty() {
+            let _ = write!(
+                h,
+                "<p><strong>Idea para empezar:</strong> {}</p>",
+                esc(&s.idea)
+            );
+        }
+        h.push_str("</div>\n");
     }
     h.push_str("</div>\n");
 }
