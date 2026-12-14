@@ -165,10 +165,10 @@ pub(crate) fn oai(xml: &str) -> Result<Pagina> {
                 if nombre == "resumptionToken" {
                     token = Some(String::new());
                 }
-                if nombre == "header" {
-                    if let Some(r) = actual.as_mut() {
-                        r.borrado = atributo(&e, "status").as_deref() == Some("deleted");
-                    }
+                if nombre == "header"
+                    && let Some(r) = actual.as_mut()
+                {
+                    r.borrado = atributo(&e, "status").as_deref() == Some("deleted");
                 }
                 if nombre == "error" && atributo(&e, "code").as_deref() == Some("noRecordsMatch") {
                     return Ok(Pagina::default());
@@ -188,10 +188,10 @@ pub(crate) fn oai(xml: &str) -> Result<Pagina> {
                 let valor = texto.trim().to_owned();
                 match nombre.as_str() {
                     "record" => {
-                        if let Some(r) = actual.take() {
-                            if !r.clave.is_empty() {
-                                pagina.registros.push(r);
-                            }
+                        if let Some(r) = actual.take()
+                            && !r.clave.is_empty()
+                        {
+                            pagina.registros.push(r);
                         }
                     }
                     "header" => en_header = false,
@@ -395,10 +395,10 @@ pub(crate) fn openalex(json: &str) -> Result<Pagina> {
 /// Lee una respuesta de `/v3/search/works`.
 pub(crate) fn core(json: &str) -> Result<(Vec<Registro>, u64)> {
     let v: Value = serde_json::from_str(json).map_err(|e| formato("CORE", e))?;
-    if let Some(e) = v["message"].as_str() {
-        if v["results"].is_null() {
-            return Err(formato("CORE", e));
-        }
+    if let Some(e) = v["message"].as_str()
+        && v["results"].is_null()
+    {
+        return Err(formato("CORE", e));
     }
     let registros = v["results"]
         .as_array()

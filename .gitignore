@@ -1,5 +1,6 @@
 # Compilación
 /target
+/dist
 
 # Documentación de trabajo (no se rastrea)
 *.md

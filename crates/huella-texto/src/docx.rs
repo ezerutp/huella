@@ -591,10 +591,10 @@ impl<'a> Lector<'a> {
             }
             "pageBreakBefore" if en_prop_parrafo && activo(e) => self.saltos_explicitos += 1,
             "type" if self.padre_es(Etiqueta::SeccionEnParrafo) => {
-                if val(e).as_deref() == Some("continuous") {
-                    if let Some(p) = self.abiertos.last_mut() {
-                        p.salto_seccion = false;
-                    }
+                if val(e).as_deref() == Some("continuous")
+                    && let Some(p) = self.abiertos.last_mut()
+                {
+                    p.salto_seccion = false;
                 }
             }
             "vanish" | "specVanish" if en_prop_run => self.run_oculto = activo(e),

@@ -66,7 +66,7 @@ pub fn ejecutar(
     if let Some(e) = error {
         eprintln!("huella: asistente: algunas consultas fallaron: {e}");
     }
-    imprimir(&resultado);
+    // Se guarda antes de imprimir: la respuesta ya está pagada aunque la salida se corte.
     proyecto.asistente = Some(resultado);
     huella_reporte::guardar(&proyecto, archivo)
         .map_err(|e| format!("{}: {e}", archivo.display()))?;
@@ -74,6 +74,9 @@ pub fn ejecutar(
         "huella: asistente: respuesta guardada en {}",
         archivo.display()
     );
+    if let Some(a) = &proyecto.asistente {
+        imprimir(a);
+    }
     Ok(Some(proyecto))
 }
 

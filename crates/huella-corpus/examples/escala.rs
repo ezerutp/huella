@@ -123,7 +123,7 @@ fn main() {
                         almacen
                             .agregar_documento(&meta, &texto(v, formulas, palabras, i + 1))
                             .expect("agrega");
-                        if i % 1000 == 0 {
+                        if i.is_multiple_of(1000) {
                             eprintln!("{i} documentos ({:.0} s)", inicio.elapsed().as_secs_f64());
                         }
                         i += hilos as u64;

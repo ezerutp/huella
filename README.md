@@ -4,11 +4,9 @@ Verificador de similitud académica **libre, gratuito y local**, escrito en Rust
 
 Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tesis, monografía) **antes de entregarlo**: calcula un índice de similitud, resalta las frases que coinciden con otros documentos y dice con qué fuente coinciden.
 
-> **Estado:** en desarrollo. Ya se puede armar el corpus, analizar un documento y ver el reporte
-> desde la aplicación de escritorio o la línea de comandos, con búsqueda web, detección de
-> paráfrasis y asistente IA opcionales.
+![Reporte de similitud](assets/capturas/reporte.png)
 
-## Qué hará
+## Qué hace
 
 - **Índice de similitud** comparando contra un corpus local de tesis y artículos de acceso abierto (repositorios OAI-PMH como ALICIA – CONCYTEC y La Referencia, además de OpenAlex y CORE).
 - **Reporte resaltado** por fuente, con vista lado a lado de cada coincidencia.
@@ -18,19 +16,101 @@ Huella ayuda a estudiantes a revisar su trabajo de investigación (proyecto, tes
 - **Asistente IA opcional** (DeepSeek por defecto, o cualquier API compatible con la de OpenAI) que explica el reporte por secciones y orienta la revisión de cada fragmento, sin escribir por el estudiante. Solo envía los fragmentos que coinciden, y solo cuando el usuario lo pide.
 - Exportar el reporte a **HTML**, **PDF** o a un proyecto **`.huella`** que se reabre sin volver a procesar.
 
-## Qué no es
+## Límites
 
+- **El índice es una estimación.** Huella compara contra lo que tiene en su corpus y, si la
+  activas, contra lo que encuentra en la web. Turnitin además guarda los trabajos que otros
+  estudiantes entregaron antes en su plataforma, que no son públicos: Huella no puede verlos,
+  así que el índice real puede salir **más alto**. Calibrar con informes reales (ver más abajo)
+  acerca el estimado, pero no lo vuelve exacto.
+- **La web no es toda la web.** La búsqueda usa buscadores gratuitos a través de SearXNG y no
+  encuentra todo lo que encuentra el índice propio de Turnitin.
+- **La paráfrasis y el asistente pueden equivocarse.** Son alertas y orientación de un modelo
+  de lenguaje, no un veredicto.
 - No está afiliado a ningún servicio comercial de detección de similitud ni reemplaza sus resultados.
-- No puede ver trabajos privados de otros estudiantes que no se hayan publicado; el índice es una **estimación**.
-- No es un detector de texto generado por IA ni un parafraseador.
+- No es un detector de texto generado por IA ni un parafraseador: no escribe por ti.
 
 ## Privacidad
 
 Los documentos se procesan en tu computadora. El corpus se descarga solo para comparar en local y no se redistribuye.
 
+Solo salen de tu equipo, y solo si activas cada opción: las frases que se buscan en la web
+(hacia tu propia instancia de SearXNG) y los fragmentos que coinciden, que se envían al modelo
+de lenguaje para la paráfrasis o el asistente. Nunca se envía el documento completo.
+
+## Instalar
+
+Descarga la última versión desde [Releases](https://github.com/ezerutp/huella/releases). Por
+ahora hay paquetes para Linux x86_64; en Windows y macOS se puede [compilar](#compilar).
+
+**Fedora, RHEL, openSUSE** (paquete `.rpm`):
+
+```sh
+sudo dnf install ./huella-0.1.0-1.x86_64.rpm
+```
+
+Queda en el menú de aplicaciones como *Huella*, y en la terminal como `huella`.
+
+**Cualquier otra distro** (Ubuntu 22.04 o más nueva, Debian 12, Arch…), con el `.tar.gz`:
+
+```sh
+tar xzf huella-0.1.0-linux-x86_64.tar.gz
+cd huella-0.1.0-linux-x86_64
+./huella-gui                       # aplicación de escritorio
+./huella --help                    # línea de comandos
+```
+
+Para tenerlos a mano, copia `huella` y `huella-gui` a `~/.local/bin/`.
+
+Opcional: con `pdftotext` (paquete `poppler-utils`) los PDF se leen mejor.
+
+## Primeros pasos
+
+1. **Arma el corpus.** Abre Huella, ve a *Corpus* y pulsa *Actualizar corpus*. Descarga tesis
+   y artículos de educación de acceso abierto y los indexa en tu equipo. La primera vez tarda
+   (cientos de documentos); se puede pausar y seguir otro día, y el corpus ya sirve mientras
+   crece.
+
+   ![Corpus](assets/capturas/corpus.png)
+
+2. **Analiza tu documento.** En *Analizar*, arrastra tu DOCX o PDF, revisa las exclusiones
+   (citas, bibliografía, carátula, coincidencias cortas) y pulsa *Analizar documento*.
+
+   ![Analizar](assets/capturas/analizar.png)
+
+3. **Revisa el reporte.** Cada coincidencia aparece resaltada con el color de su fuente; al
+   hacer clic ves el texto de la fuente al lado. *Exportar* lo guarda en HTML, PDF o `.huella`.
+
+4. **Opcional: pide orientación al asistente.** Con una clave de DeepSeek (ver abajo), la
+   pantalla *Asistente IA* te dice qué secciones pesan más en el índice y qué hacer con cada
+   fragmento. Antes de enviar te muestra exactamente qué se manda.
+
+   ![Asistente IA](assets/capturas/asistente.png)
+
+### Clave de DeepSeek (paráfrasis y asistente)
+
+La búsqueda de paráfrasis y el asistente usan un modelo de lenguaje por API. Todo lo demás
+funciona sin clave y sin enviar nada.
+
+1. Crea una cuenta en <https://platform.deepseek.com>.
+2. En *Top up*, recarga saldo: la API es de pago por uso. Un análisis con asistente usa unos
+   15 000 tokens, unos pocos centavos de dólar como mucho (revisa los precios vigentes en
+   su página).
+3. En *API keys*, crea una clave (empieza con `sk-`) y cópiala.
+4. En Huella, ve a *Ajustes → Modelo de lenguaje*, pégala, pulsa *Guardar* y luego *Probar*.
+   Se guarda en el llavero del sistema, no en un archivo.
+
+En la línea de comandos se usa la variable `DEEPSEEK_API_KEY`. También sirve cualquier API
+compatible con la de OpenAI, o un modelo en tu equipo con Ollama (ver [Paráfrasis](#paráfrasis)).
+
+### Búsqueda web
+
+Necesita una instancia de SearXNG en tu equipo; los pasos están en
+[Buscar en la web](#buscar-en-la-web).
+
 ## Compilar
 
-Requiere Rust 1.85 o superior.
+Requiere Rust 1.88 o superior.
 
 ```sh
 cargo build --release
@@ -144,7 +224,7 @@ huella abrir analisis.huella --recomendadas --html reporte.html
 Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
 extractor interno (`--motor-pdf interno`).
 
-### Búsqueda web
+### Buscar en la web
 
 Lo que no está en los repositorios (Slideshare, Scribd, Docplayer, blogs, páginas de UGEL) se
 busca en la web:
@@ -161,7 +241,9 @@ busca en la web:
 4. Compara otra vez con el motor exacto: la web solo propone candidatas, el índice sale de la
    comparación palabra por palabra.
 
-Para levantar SearXNG en tu equipo (con Docker o Podman):
+Para levantar SearXNG en tu equipo, con Docker o Podman y los archivos de
+[`herramientas/searxng/`](herramientas/searxng) (si instalaste un paquete, descárgalos del
+repositorio):
 
 ```sh
 cd herramientas/searxng

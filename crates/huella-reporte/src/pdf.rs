@@ -247,20 +247,20 @@ impl Lienzo {
                     );
                 }
                 let mut xt = x;
-                if p.insignia {
-                    if let Some((fuerte, _, n)) = p.marca {
-                        let wi = insignia(n);
-                        pagina.rect(x, base - 0.5, wi, tam * 0.78, fuerte);
-                        pagina.texto(
-                            x + 2.0,
-                            base + 1.2,
-                            &n.to_string(),
-                            true,
-                            tam * 0.6,
-                            Color(1.0, 1.0, 1.0),
-                        );
-                        xt += wi + 2.0;
-                    }
+                if p.insignia
+                    && let Some((fuerte, _, n)) = p.marca
+                {
+                    let wi = insignia(n);
+                    pagina.rect(x, base - 0.5, wi, tam * 0.78, fuerte);
+                    pagina.texto(
+                        x + 2.0,
+                        base + 1.2,
+                        &n.to_string(),
+                        true,
+                        tam * 0.6,
+                        Color(1.0, 1.0, 1.0),
+                    );
+                    xt += wi + 2.0;
                 }
                 pagina.texto(xt, base, &p.texto, p.negrita, tam, p.color);
                 x += w + espacio;
@@ -534,12 +534,12 @@ fn texto(l: &mut Lienzo, v: &Vista) {
                 Pieza::Texto(t) => {
                     let mut nuevas = palabras_simples(t, negrita, color).into_iter();
                     // Puntuación pegada a la coincidencia anterior, como en "(2020).".
-                    if !t.starts_with(char::is_whitespace) && !palabras.is_empty() {
-                        if let Some(primera) = nuevas.next() {
-                            if let Some(ultima) = palabras.last_mut() {
-                                ultima.texto.push_str(&primera.texto);
-                            }
-                        }
+                    if !t.starts_with(char::is_whitespace)
+                        && !palabras.is_empty()
+                        && let Some(primera) = nuevas.next()
+                        && let Some(ultima) = palabras.last_mut()
+                    {
+                        ultima.texto.push_str(&primera.texto);
                     }
                     palabras.extend(nuevas);
                 }

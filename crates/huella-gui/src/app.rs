@@ -306,7 +306,10 @@ impl App {
                             Ok(p) => {
                                 self.reporte = Some(Reporte::new(p));
                                 self.ruta_reporte = self.ruta_apertura.take();
-                                self.pantalla = Pantalla::Reporte;
+                                // Con HUELLA_PANTALLA (solo para capturas) se queda en esa.
+                                if std::env::var_os("HUELLA_PANTALLA").is_none() {
+                                    self.pantalla = Pantalla::Reporte;
+                                }
                             }
                             Err(e) => self.avisar(ctx, format!("No se pudo abrir: {e}"), true),
                         }

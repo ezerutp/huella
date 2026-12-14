@@ -240,7 +240,7 @@ impl App {
                 );
                 ui.add_space(10.0);
                 let desc_parafrasis = format!(
-                    "Envía a {} los pasajes que se parecen a una fuente; aparte del índice",
+                    "Con {}: envía solo los pasajes parecidos a una fuente",
                     self.config.ia_modelo
                 );
                 cambio |= componentes::fila(
@@ -252,14 +252,6 @@ impl App {
                         componentes::interruptor(ui, &mut self.config.usar_parafrasis, true)
                             .changed()
                     },
-                );
-                ui.add_space(10.0);
-                componentes::fila(
-                    ui,
-                    Some((Icono::Ia, tema::DESACTIVADO)),
-                    "Asistente IA",
-                    "Sugerencias para reescribir · próximamente",
-                    |ui| componentes::interruptor(ui, &mut false, false),
                 );
                 ui.add_space(10.0);
             });
