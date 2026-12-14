@@ -22,7 +22,7 @@ const REINTENTOS: u32 = 3;
 
 /// Respuesta completa.
 #[derive(Debug)]
-pub(crate) struct Respuesta {
+pub struct Respuesta {
     /// URL final, después de las redirecciones.
     pub url: Url,
     pub tipo: String,
@@ -39,16 +39,25 @@ impl Respuesta {
     }
 }
 
+#[derive(Debug)]
 struct Dominio {
     proximo: Instant,
     espera: Duration,
 }
 
-pub(crate) struct Red {
+pub struct Red {
     cliente: reqwest::Client,
     espera: Duration,
     dominios: Mutex<HashMap<String, Dominio>>,
     robots: Mutex<HashMap<String, Arc<OnceCell<Option<Robot>>>>>,
+}
+
+impl std::fmt::Debug for Red {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Red")
+            .field("espera", &self.espera)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Red {
@@ -131,7 +140,7 @@ impl Red {
                 }
                 if !estado.is_success() {
                     if es_desafio_url(&final_) {
-                        return Err(Error::Desafio(dominio(url)));
+                        return Err(Error::Desafio(dominio_de(url)));
                     }
                     return Err(Error::Http {
                         estado: estado.as_u16(),
@@ -159,7 +168,7 @@ impl Red {
                 };
                 if es_desafio_url(&r.url) || (r.tipo.contains("html") && es_desafio_html(&r.cuerpo))
                 {
-                    return Err(Error::Desafio(dominio(url)));
+                    return Err(Error::Desafio(dominio_de(url)));
                 }
                 return Ok(r);
             }
@@ -169,7 +178,7 @@ impl Red {
 
     /// Espera el turno del dominio.
     async fn turno(&self, url: &Url) {
-        let host = dominio(url);
+        let host = dominio_de(url);
         let espera = {
             let mut dominios = self.dominios.lock().await;
             let ahora = Instant::now();
@@ -187,7 +196,7 @@ impl Red {
     }
 
     async fn permitido(&self, url: &Url) -> bool {
-        let host = dominio(url);
+        let host = dominio_de(url);
         let celda = {
             let mut robots = self.robots.lock().await;
             robots.entry(host.clone()).or_default().clone()
@@ -279,7 +288,7 @@ fn reintentar_en(respuesta: &reqwest::Response) -> Option<Duration> {
         .map(Duration::from_secs)
 }
 
-pub(crate) fn dominio(url: &Url) -> String {
+pub fn dominio_de(url: &Url) -> String {
     url.host_str().unwrap_or_default().to_ascii_lowercase()
 }
 

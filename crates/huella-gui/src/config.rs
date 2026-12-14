@@ -33,6 +33,12 @@ pub struct Config {
     pub usar_corpus: bool,
     /// Carpeta con fuentes propias para comparar además del corpus.
     pub carpeta_fuentes: Option<PathBuf>,
+    /// Buscar también en la web (con SearXNG).
+    pub usar_web: bool,
+    /// Dirección de la instancia de SearXNG.
+    pub searxng: String,
+    pub max_frases: usize,
+    pub max_paginas: usize,
     pub recientes: Vec<Reciente>,
 }
 
@@ -40,6 +46,7 @@ impl Default for Config {
     fn default() -> Self {
         let motor = Configuracion::default();
         let recomendadas = Exclusiones::recomendadas();
+        let web = huella_web::Opciones::default();
         Self {
             k: motor.k,
             w: motor.w,
@@ -52,6 +59,10 @@ impl Default for Config {
             min_palabras: recomendadas.min_palabras,
             usar_corpus: true,
             carpeta_fuentes: None,
+            usar_web: false,
+            searxng: web.searxng,
+            max_frases: web.max_frases,
+            max_paginas: web.max_paginas,
             recientes: Vec::new(),
         }
     }
@@ -107,6 +118,16 @@ impl Config {
             hueco: self.hueco.min(20),
             ..Configuracion::default()
         }
+    }
+
+    /// Opciones de la búsqueda web, si está activada.
+    pub fn web(&self) -> Option<huella_web::Opciones> {
+        self.usar_web.then(|| huella_web::Opciones {
+            searxng: self.searxng.clone(),
+            max_frases: self.max_frases.clamp(1, 200),
+            max_paginas: self.max_paginas.clamp(1, 100),
+            ..huella_web::Opciones::default()
+        })
     }
 
     pub fn exclusiones(&self) -> Exclusiones {

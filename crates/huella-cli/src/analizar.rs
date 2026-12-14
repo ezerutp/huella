@@ -1,5 +1,6 @@
 //! `huella analizar` y `huella abrir`.
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -52,11 +53,16 @@ pub fn analizar(
     opciones: Opciones,
     exclusiones: Exclusiones,
     max_fuentes: usize,
+    web: Option<huella_web::Opciones>,
 ) -> Result<Proyecto, String> {
     match contra {
+        Destino::Carpeta(_) if web.is_some() => Err(
+            "--web necesita el corpus (guarda ahí las búsquedas y las páginas); quita --contra"
+                .into(),
+        ),
         Destino::Carpeta(carpeta) => analizar_carpeta(documento, carpeta, opciones, exclusiones),
         Destino::Corpus(base) => {
-            analizar_corpus(documento, base, opciones, exclusiones, max_fuentes)
+            analizar_corpus(documento, base, opciones, exclusiones, max_fuentes, web)
         }
     }
 }
@@ -67,6 +73,7 @@ fn analizar_corpus(
     opciones: Opciones,
     exclusiones: Exclusiones,
     max_fuentes: usize,
+    web: Option<huella_web::Opciones>,
 ) -> Result<Proyecto, String> {
     if !base.exists() {
         return Err(format!(
@@ -81,17 +88,24 @@ fn analizar_corpus(
     let almacen =
         huella_corpus::Almacen::abrir(base).map_err(|e| format!("{}: {e}", base.display()))?;
     let total = almacen.documentos().map_err(|e| e.to_string())?;
-    let corpus = almacen
+    let mut corpus = almacen
         .corpus_para(&doc, max_fuentes)
         .map_err(|e| format!("{}: {e}", base.display()))?;
     let busqueda = inicio.elapsed();
-    let analisis = corpus.analizar(&doc);
+    let mut analisis = corpus.analizar(&doc);
     eprintln!(
         "huella: {total} documentos en el corpus, {} candidatos en {:.2} s; análisis en {:.3} s",
         corpus.len(),
         busqueda.as_secs_f64(),
         inicio.elapsed().saturating_sub(busqueda).as_secs_f64()
     );
+    if let Some(web) = web {
+        let informe = buscar_en_web(&almacen, &doc, &analisis, &web)?;
+        let nuevas = huella_web::ampliar(&mut corpus, informe.fuentes);
+        if nuevas > 0 {
+            analisis = corpus.analizar(&doc);
+        }
+    }
     Ok(Proyecto::nuevo(
         &nombre(documento),
         doc,
@@ -99,6 +113,66 @@ fn analizar_corpus(
         analisis,
         exclusiones,
     ))
+}
+
+/// Busca en la web y muestra el progreso en la terminal.
+fn buscar_en_web(
+    almacen: &huella_corpus::Almacen,
+    doc: &huella_texto::Documento,
+    analisis: &huella_motor::Analisis,
+    opciones: &huella_web::Opciones,
+) -> Result<huella_web::Informe, String> {
+    use huella_web::Evento;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let aviso = |e: Evento| match e {
+        Evento::Frases(n) => eprintln!(
+            "huella: web: {n} frases para buscar en {}",
+            opciones.searxng
+        ),
+        Evento::Busqueda {
+            hechas,
+            total,
+            resultados,
+            guardada,
+        } => {
+            let guardada = if guardada { " (guardada)" } else { "" };
+            if std::io::stderr().is_terminal() {
+                eprint!(
+                    "\rhuella: web: búsqueda {hechas}/{total}: {resultados} resultados{guardada}   "
+                );
+                if hechas == total {
+                    eprintln!();
+                }
+            } else {
+                eprintln!(
+                    "huella: web: búsqueda {hechas}/{total}: {resultados} resultados{guardada}"
+                );
+            }
+        }
+        Evento::Paginas(n) => eprintln!("huella: web: {n} páginas candidatas"),
+        Evento::Pagina { url, resultado } => match resultado {
+            Ok(titulo) => eprintln!("huella: web:   ✓ {url} · {titulo}"),
+            Err(e) => eprintln!("huella: web:   ✗ {url} · {e}"),
+        },
+    };
+    let informe = runtime
+        .block_on(huella_web::buscar(almacen, doc, analisis, opciones, &aviso))
+        .map_err(|e| format!("búsqueda web: {e}"))?;
+    let utiles = informe.fuentes.len();
+    eprintln!(
+        "huella: web: {} búsquedas nuevas, {} guardadas, {} fallidas; {utiles} páginas útiles de {}",
+        informe.busquedas,
+        informe.guardadas,
+        informe.fallidas,
+        informe.paginas.len()
+    );
+    if let Some(e) = &informe.error {
+        eprintln!("huella: web: último error: {e}");
+    }
+    Ok(informe)
 }
 
 fn analizar_carpeta(

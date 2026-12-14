@@ -62,6 +62,10 @@ pub struct App {
     pub progreso: ProgresoCosecha,
     pub agregado: Option<Trabajo<MsgAgregar>>,
     pub progreso_agregar: (usize, usize),
+    /// Cómo va la búsqueda web del análisis en curso.
+    pub detalle_web: Option<String>,
+    pub prueba_web: Option<Trabajo<Result<usize, String>>>,
+    pub resultado_prueba_web: Option<Result<usize, String>>,
     pub estimacion: Option<Estimacion>,
     aviso: Option<(String, bool, f64)>,
     /// Solo para desarrollo: `HUELLA_CAPTURA=ruta.ppm` guarda la ventana y cierra la app.
@@ -121,6 +125,9 @@ impl App {
             progreso: ProgresoCosecha::default(),
             agregado: None,
             progreso_agregar: (0, 0),
+            detalle_web: None,
+            prueba_web: None,
+            resultado_prueba_web: None,
             estimacion: Estimacion::leer(&ruta_estimacion()),
             aviso: None,
             captura: std::env::var_os("HUELLA_CAPTURA").map(|r| (PathBuf::from(r), 0)),
@@ -290,6 +297,8 @@ impl App {
             for m in msgs.unwrap_or_default() {
                 match m {
                     MsgAnalisis::Etapa(e) => self.etapa = Some(e),
+                    MsgAnalisis::Web(t) => self.detalle_web = Some(t),
+                    MsgAnalisis::Aviso(t) => self.avisar(ctx, t, true),
                     MsgAnalisis::Listo(p) => {
                         self.guardar_reciente(ctx, &p);
                         self.reporte = Some(Reporte::new(*p));
@@ -325,6 +334,18 @@ impl App {
         }
 
         self.atender_cosecha(ctx);
+
+        if let Some(t) = &self.prueba_web
+            && let Some(msgs) = t.recibir()
+        {
+            let llego = !msgs.is_empty();
+            for m in msgs {
+                self.resultado_prueba_web = Some(m);
+            }
+            if llego {
+                self.prueba_web = None;
+            }
+        }
 
         if let Some(t) = &self.agregado {
             let msgs = t.recibir();

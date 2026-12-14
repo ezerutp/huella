@@ -25,11 +25,14 @@ mod repositorios;
 use std::path::PathBuf;
 
 pub use almacen::{
-    Agregado, Almacen, Candidato, Estado, MetaDocumento, Resumen, ResumenRepositorio, dominio,
+    Agregado, Almacen, Candidato, Estado, MetaDocumento, PaginaWeb, Resumen, ResumenRepositorio,
+    dominio,
 };
 pub use cosecha::{Evento, OpcionesCosecha, cosechar};
+pub use enlace::pdf_en_pagina;
 pub use error::{Error, Result};
 pub use fuentes::Registro;
+pub use red::{Red, Respuesta, dominio_de};
 pub use repositorios::{Origen, Repositorio, catalogo};
 
 /// User-Agent de todas las peticiones: identifica el proyecto, sin datos del usuario.

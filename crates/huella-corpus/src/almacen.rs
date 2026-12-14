@@ -151,6 +151,15 @@ pub struct ResumenRepositorio {
     pub terminado: bool,
 }
 
+/// Una página web descargada antes (o que falló).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaginaWeb {
+    pub documento: Option<i64>,
+    pub error: Option<String>,
+    /// Segundos desde 1970.
+    pub fecha: i64,
+}
+
 /// Estado del corpus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resumen {
@@ -456,6 +465,17 @@ impl Almacen {
              CREATE TABLE IF NOT EXISTS huellas_nuevas (
                  documento INTEGER PRIMARY KEY,
                  hashes BLOB NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS busquedas (
+                 consulta TEXT PRIMARY KEY,
+                 resultados TEXT NOT NULL,
+                 fecha INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS paginas (
+                 url TEXT PRIMARY KEY,
+                 documento INTEGER,
+                 error TEXT,
+                 fecha INTEGER NOT NULL
              );",
         )?;
         let configuracion = Configuracion::default();
@@ -1080,6 +1100,80 @@ impl Almacen {
             ));
         }
         Ok(textos)
+    }
+
+    /// Resultados guardados de una búsqueda web, si tienen menos de `vigencia`.
+    pub fn busqueda(&self, consulta: &str, vigencia: Duration) -> Result<Option<String>> {
+        let desde = ahora() - i64::try_from(vigencia.as_secs()).unwrap_or(i64::MAX / 2);
+        Ok(self
+            .con()
+            .query_row(
+                "SELECT resultados FROM busquedas WHERE consulta = ?1 AND fecha >= ?2",
+                params![consulta, desde],
+                |f| f.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Guarda los resultados de una búsqueda web (en JSON) para no repetirla.
+    pub fn guardar_busqueda(&self, consulta: &str, resultados: &str) -> Result<()> {
+        self.con().execute(
+            "INSERT OR REPLACE INTO busquedas (consulta, resultados, fecha) VALUES (?1, ?2, ?3)",
+            params![consulta, resultados, ahora()],
+        )?;
+        Ok(())
+    }
+
+    /// Lo que pasó la última vez que se descargó una página web.
+    pub fn pagina_web(&self, url: &str) -> Result<Option<PaginaWeb>> {
+        Ok(self
+            .con()
+            .query_row(
+                "SELECT documento, error, fecha FROM paginas WHERE url = ?1",
+                [url],
+                |f| {
+                    Ok(PaginaWeb {
+                        documento: f.get(0)?,
+                        error: f.get(1)?,
+                        fecha: f.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Anota el resultado de descargar una página: el documento que dio o el error.
+    pub fn guardar_pagina_web(
+        &self,
+        url: &str,
+        documento: Option<i64>,
+        error: Option<&str>,
+    ) -> Result<()> {
+        self.con().execute(
+            "INSERT OR REPLACE INTO paginas (url, documento, error, fecha) VALUES (?1, ?2, ?3, ?4)",
+            params![url, documento, error, ahora()],
+        )?;
+        Ok(())
+    }
+
+    /// Datos y texto de un documento del corpus.
+    pub fn texto_de(&self, documento: i64) -> Result<Option<(MetaFuente, String)>> {
+        let fila: Option<(String, String, String, Vec<u8>)> = self
+            .con()
+            .query_row(
+                "SELECT titulo, origen, tipo, texto FROM documentos WHERE id = ?1",
+                [documento],
+                |f| Ok((f.get(0)?, f.get(1)?, f.get(2)?, f.get(3)?)),
+            )
+            .optional()?;
+        let Some((titulo, origen, tipo, comprimido)) = fila else {
+            return Ok(None);
+        };
+        let texto = String::from_utf8(zstd::decode_all(comprimido.as_slice())?).unwrap_or_default();
+        Ok(Some((
+            MetaFuente::new(titulo, origen).con_tipo(tipo_desde(&tipo)),
+            texto,
+        )))
     }
 
     /// Documentos por tipo (`tesis`, `articulo`, `local`…), de más a menos.

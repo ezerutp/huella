@@ -1,0 +1,28 @@
+# Configuración mínima de SearXNG para Huella: la API JSON activada y sin limitador
+# (la instancia es solo tuya). Lo demás usa los valores por defecto de SearXNG.
+use_default_settings: true
+
+server:
+  # Se reemplaza con la variable SEARXNG_SECRET (ver compose.yml).
+  secret_key: "cambia-esta-clave"
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json
+
+# Buscadores generales que respetan (casi siempre) las comillas. Google, Qwant y DuckDuckGo
+# suelen bloquear a SearXNG con CAPTCHA; Bing a veces ignora las comillas, pero Huella
+# descarta los resultados cuyo extracto no tiene la frase.
+engines:
+  - name: duckduckgo
+    disabled: true
+  - name: bing
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: mojeek
+    disabled: false
