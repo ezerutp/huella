@@ -1,22 +1,16 @@
 //! Línea de comandos de Huella.
 
-use std::fmt::Write as _;
-use std::io::Write as _;
-use std::path::PathBuf;
+mod analizar;
+mod leer;
 
-/// `writeln!` sobre un `String`, que nunca falla.
-macro_rules! w {
-    ($($t:tt)*) => {{
-        let _ = writeln!($($t)*);
-    }};
-}
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-mod comparar;
-
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use huella_motor::Exclusiones;
-use huella_texto::{Clase, Documento, MotorPdf, Opciones, Region};
+use huella_reporte::Proyecto;
+use huella_texto::{MotorPdf, Opciones};
 
 /// Verificador de similitud académica, libre y local.
 #[derive(Debug, Parser)]
@@ -28,6 +22,38 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Comando {
+    /// Compara un documento contra los DOCX, PDF y TXT de una carpeta.
+    #[command(alias = "comparar")]
+    Analizar {
+        /// Documento a revisar.
+        documento: PathBuf,
+        /// Carpeta con las fuentes (se buscan también en subcarpetas).
+        #[arg(long)]
+        contra: PathBuf,
+        #[command(flatten)]
+        exclusiones: ArgsExclusiones,
+        #[command(flatten)]
+        salidas: ArgsSalidas,
+        /// Guarda el análisis en un archivo .huella para reabrirlo sin las fuentes.
+        #[arg(long, value_name = "ARCHIVO")]
+        guardar: Option<PathBuf>,
+        /// Cómo extraer el texto de los PDF.
+        #[arg(long, value_enum, default_value_t = Pdf::Auto)]
+        motor_pdf: Pdf,
+    },
+    /// Abre un análisis guardado (.huella) y lo muestra o exporta.
+    Abrir {
+        /// Archivo .huella.
+        archivo: PathBuf,
+        /// Si se indica alguna exclusión, reemplaza a las guardadas.
+        #[command(flatten)]
+        exclusiones: ArgsExclusiones,
+        #[command(flatten)]
+        salidas: ArgsSalidas,
+        /// Guarda el análisis con las nuevas exclusiones.
+        #[arg(long, value_name = "ARCHIVO")]
+        guardar: Option<PathBuf>,
+    },
     /// Lee un documento y muestra lo que se detectó en él.
     Leer {
         /// Archivo DOCX, PDF o TXT.
@@ -37,34 +63,73 @@ enum Comando {
         salida: Salida,
         /// Cómo extraer el texto de un PDF.
         #[arg(long, value_enum, default_value_t = Pdf::Auto)]
-        pdf: Pdf,
+        motor_pdf: Pdf,
     },
-    /// Compara un documento contra los DOCX, PDF y TXT de una carpeta.
-    Comparar {
-        /// Documento a revisar.
-        documento: PathBuf,
-        /// Carpeta con las fuentes (se buscan también en subcarpetas).
-        #[arg(long)]
-        contra: PathBuf,
-        /// No contar el texto entre comillas ni las citas en bloque.
-        #[arg(long)]
-        excluir_citas: bool,
-        /// No contar la bibliografía.
-        #[arg(long)]
-        excluir_bibliografia: bool,
-        /// No contar la carátula.
-        #[arg(long)]
-        excluir_caratula: bool,
-        /// No contar coincidencias de menos palabras que estas.
-        #[arg(long, default_value_t = 0)]
-        min_palabras: usize,
-        /// Cuántas fuentes mostrar.
-        #[arg(long, default_value_t = 10)]
-        mostrar: usize,
-        /// Cómo extraer el texto de los PDF.
-        #[arg(long, value_enum, default_value_t = Pdf::Auto)]
-        pdf: Pdf,
-    },
+}
+
+#[derive(Debug, Args)]
+struct ArgsExclusiones {
+    /// No contar el texto entre comillas ni las citas en bloque.
+    #[arg(long)]
+    excluir_citas: bool,
+    /// No contar la bibliografía.
+    #[arg(long)]
+    excluir_bibliografia: bool,
+    /// No contar la carátula.
+    #[arg(long)]
+    excluir_caratula: bool,
+    /// No contar coincidencias de menos palabras que estas.
+    #[arg(long, value_name = "N")]
+    min_palabras: Option<usize>,
+    /// No contar fuentes que aportan menos de este porcentaje.
+    #[arg(long, value_name = "P")]
+    min_porcentaje: Option<f64>,
+    /// Lo recomendado para revisar: citas, bibliografía y menos de 8 palabras.
+    #[arg(long)]
+    recomendadas: bool,
+}
+
+impl ArgsExclusiones {
+    fn alguna(&self) -> bool {
+        self.excluir_citas
+            || self.excluir_bibliografia
+            || self.excluir_caratula
+            || self.min_palabras.is_some()
+            || self.min_porcentaje.is_some()
+            || self.recomendadas
+    }
+
+    fn exclusiones(&self) -> Exclusiones {
+        let base = if self.recomendadas {
+            Exclusiones::recomendadas()
+        } else {
+            Exclusiones::default()
+        };
+        Exclusiones {
+            citas: base.citas || self.excluir_citas,
+            bibliografia: base.bibliografia || self.excluir_bibliografia,
+            caratula: base.caratula || self.excluir_caratula,
+            min_palabras: self.min_palabras.unwrap_or(base.min_palabras),
+            min_porcentaje_fuente: self.min_porcentaje.unwrap_or(base.min_porcentaje_fuente),
+            fuentes: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct ArgsSalidas {
+    /// Escribe el reporte HTML interactivo.
+    #[arg(long, value_name = "ARCHIVO")]
+    html: Option<PathBuf>,
+    /// Escribe el reporte en PDF.
+    #[arg(long, value_name = "ARCHIVO")]
+    pdf: Option<PathBuf>,
+    /// Muestra el resultado en JSON en vez del resumen.
+    #[arg(long)]
+    json: bool,
+    /// Cuántas fuentes mostrar en el resumen.
+    #[arg(long, default_value_t = 10)]
+    mostrar: usize,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -96,175 +161,91 @@ impl Pdf {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    match cli.comando {
-        Comando::Comparar {
+    let resultado = match Cli::parse().comando {
+        Comando::Analizar {
             documento,
             contra,
-            excluir_citas,
-            excluir_bibliografia,
-            excluir_caratula,
-            min_palabras,
-            mostrar,
-            pdf,
-        } => {
-            let parametros = comparar::Parametros {
-                documento: &documento,
-                carpeta: &contra,
-                opciones: pdf.opciones(),
-                exclusiones: Exclusiones {
-                    citas: excluir_citas,
-                    bibliografia: excluir_bibliografia,
-                    caratula: excluir_caratula,
-                    min_palabras,
-                    ..Exclusiones::default()
-                },
-                mostrar,
-            };
-            match comparar::comparar(&parametros) {
-                Ok(texto) => {
-                    escribir(&texto);
-                    ExitCode::SUCCESS
+            exclusiones,
+            salidas,
+            guardar,
+            motor_pdf,
+        } => analizar::analizar(
+            &documento,
+            &contra,
+            motor_pdf.opciones(),
+            exclusiones.exclusiones(),
+        )
+        .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
+        Comando::Abrir {
+            archivo,
+            exclusiones,
+            salidas,
+            guardar,
+        } => huella_reporte::abrir(&archivo)
+            .map_err(|e| format!("{}: {e}", archivo.display()))
+            .and_then(|mut p| {
+                if exclusiones.alguna() {
+                    p.exclusiones = exclusiones.exclusiones();
                 }
-                Err(e) => {
-                    eprintln!("huella: {e}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+                entregar(&p, &salidas, guardar.as_deref())
+            }),
         Comando::Leer {
             archivo,
             salida,
-            pdf,
-        } => {
-            let doc = match huella_texto::leer_con(&archivo, pdf.opciones()) {
-                Ok(d) => d,
-                Err(e) => {
-                    eprintln!("huella: {}: {e}", archivo.display());
-                    return ExitCode::FAILURE;
-                }
-            };
-            match salida {
-                Salida::Resumen => escribir(&imprimir_resumen(&doc)),
-                Salida::Bloques => escribir(&imprimir_bloques(&doc)),
-                Salida::Json => match serde_json::to_string_pretty(&doc) {
-                    Ok(json) => escribir(&format!("{json}\n")),
-                    Err(e) => {
-                        eprintln!("huella: {e}");
-                        return ExitCode::FAILURE;
+            motor_pdf,
+        } => huella_texto::leer_con(&archivo, motor_pdf.opciones())
+            .map_err(|e| format!("{}: {e}", archivo.display()))
+            .and_then(|doc| {
+                match salida {
+                    Salida::Resumen => escribir(&leer::imprimir_resumen(&doc)),
+                    Salida::Bloques => escribir(&leer::imprimir_bloques(&doc)),
+                    Salida::Json => {
+                        let json = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+                        escribir(&format!("{json}\n"));
                     }
-                },
-            }
-            ExitCode::SUCCESS
+                }
+                Ok(())
+            }),
+    };
+    match resultado {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("huella: {e}");
+            ExitCode::FAILURE
         }
     }
+}
+
+/// Muestra el resultado y escribe los archivos pedidos.
+fn entregar(
+    proyecto: &Proyecto,
+    salidas: &ArgsSalidas,
+    guardar: Option<&Path>,
+) -> Result<(), String> {
+    let error = |ruta: &Path, e: &dyn std::fmt::Display| format!("{}: {e}", ruta.display());
+    if let Some(ruta) = guardar {
+        huella_reporte::guardar(proyecto, ruta).map_err(|e| error(ruta, &e))?;
+        eprintln!("huella: análisis guardado en {}", ruta.display());
+    }
+    if let Some(ruta) = &salidas.html {
+        std::fs::write(ruta, huella_reporte::html::generar(proyecto))
+            .map_err(|e| error(ruta, &e))?;
+        eprintln!("huella: reporte HTML en {}", ruta.display());
+    }
+    if let Some(ruta) = &salidas.pdf {
+        std::fs::write(ruta, huella_reporte::pdf::generar(proyecto))
+            .map_err(|e| error(ruta, &e))?;
+        eprintln!("huella: reporte PDF en {}", ruta.display());
+    }
+    if salidas.json {
+        escribir(&format!("{}\n", huella_reporte::resumen_json(proyecto)));
+    } else {
+        escribir(&huella_reporte::resumen(proyecto, salidas.mostrar));
+    }
+    Ok(())
 }
 
 /// Escribe en la salida estándar sin fallar si se cerró (por ejemplo, con `| head`).
 fn escribir(texto: &str) {
     let _ = std::io::stdout().lock().write_all(texto.as_bytes());
-}
-
-fn imprimir_resumen(doc: &Documento) -> String {
-    let mut s = String::new();
-    let contar = |f: &dyn Fn(&Clase) -> bool| doc.bloques.iter().filter(|b| f(&b.clase)).count();
-    let citas: usize = doc.bloques.iter().map(|b| b.citas.len()).sum();
-    let palabras_citas: usize = doc
-        .bloques
-        .iter()
-        .flat_map(|b| b.citas.iter().map(|r| &b.texto[r.clone()]))
-        .map(huella_texto::contar_palabras)
-        .sum();
-
-    w!(s, "Formato:            {:?}", doc.formato);
-    w!(s, "Páginas:            {}", doc.paginas);
-    w!(s, "Palabras:           {}", doc.palabras());
-    w!(s, "Bloques:            {}", doc.bloques.len());
-    w!(s, "  títulos           {}", doc.titulos().count());
-    w!(
-        s,
-        "  elementos lista   {}",
-        contar(&|c| *c == Clase::ElementoDeLista)
-    );
-    w!(
-        s,
-        "  celdas de tabla   {}",
-        contar(&|c| *c == Clase::CeldaDeTabla)
-    );
-    w!(
-        s,
-        "  notas al pie      {}",
-        contar(&|c| *c == Clase::NotaAlPie)
-    );
-    w!(s, "Citas:");
-    w!(s, "  entre comillas    {citas} ({palabras_citas} palabras)");
-    w!(
-        s,
-        "  en bloque         {}",
-        contar(&|c| *c == Clase::CitaEnBloque)
-    );
-    w!(s, "Regiones:");
-    w!(
-        s,
-        "  carátula          {} palabras",
-        doc.palabras_en(Region::Caratula)
-    );
-    w!(
-        s,
-        "  cuerpo            {} palabras",
-        doc.palabras_en(Region::Cuerpo)
-    );
-    match doc.inicio_bibliografia() {
-        Some(p) => w!(
-            s,
-            "  bibliografía      {} palabras, desde la p. {p}",
-            doc.palabras_en(Region::Bibliografia)
-        ),
-        None => w!(s, "  bibliografía      no se encontró"),
-    }
-    w!(
-        s,
-        "  anexos            {} palabras",
-        doc.palabras_en(Region::Anexos)
-    );
-    if doc.avisos.is_empty() {
-        w!(s, "Avisos:             ninguno");
-    } else {
-        w!(s, "Avisos:");
-        for a in &doc.avisos {
-            w!(s, "  - {}", a.mensaje());
-            for e in &a.ejemplos {
-                w!(s, "      {e}");
-            }
-        }
-    }
-    s
-}
-
-fn imprimir_bloques(doc: &Documento) -> String {
-    let mut s = String::new();
-    for b in &doc.bloques {
-        let clase = match b.clase {
-            Clase::Parrafo => "párrafo".to_owned(),
-            Clase::Titulo { nivel } => format!("título {nivel}"),
-            Clase::CitaEnBloque => "cita en bloque".to_owned(),
-            Clase::ElementoDeLista => "lista".to_owned(),
-            Clase::CeldaDeTabla => "tabla".to_owned(),
-            Clase::NotaAlPie => "nota".to_owned(),
-        };
-        let region = match b.region {
-            Region::Caratula => "carátula",
-            Region::Cuerpo => "cuerpo",
-            Region::Bibliografia => "bibliografía",
-            Region::Anexos => "anexos",
-        };
-        let citas = if b.citas.is_empty() {
-            String::new()
-        } else {
-            format!(" · {} cita(s)", b.citas.len())
-        };
-        w!(s, "[p. {} · {clase} · {region}{citas}]", b.pagina);
-        w!(s, "{}\n", b.texto);
-    }
-    s
 }

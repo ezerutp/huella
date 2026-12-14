@@ -1,0 +1,94 @@
+//! Archivo de proyecto `.huella`: un ZIP con JSON.
+
+use std::io::{Cursor, Read, Write};
+use std::path::Path;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use zip::write::SimpleFileOptions;
+
+use crate::{Error, Proyecto, Result};
+
+/// Versión actual del formato.
+pub const FORMATO: u32 = 1;
+
+/// Partes del archivo.
+const MANIFEST: &str = "manifest.json";
+const DOCUMENTO: &str = "documento.json";
+const ANALISIS: &str = "analisis.json";
+const CONFIGURACION: &str = "configuracion.json";
+const RESULTADO: &str = "resultado.json";
+const FUENTES: &str = "fuentes.json";
+const FRAGMENTOS: &str = "fragmentos.json";
+
+/// Guarda el proyecto en un archivo `.huella`.
+pub fn guardar(proyecto: &Proyecto, ruta: impl AsRef<Path>) -> Result<()> {
+    std::fs::write(ruta, a_bytes(proyecto)?)?;
+    Ok(())
+}
+
+/// Abre un archivo `.huella`.
+pub fn abrir(ruta: impl AsRef<Path>) -> Result<Proyecto> {
+    desde_bytes(&std::fs::read(ruta)?)
+}
+
+/// El proyecto como bytes de un archivo `.huella`.
+pub fn a_bytes(proyecto: &Proyecto) -> Result<Vec<u8>> {
+    let mut buf = Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut buf);
+    let opciones = SimpleFileOptions::default();
+    let mut parte = |nombre: &str, valor: &dyn erased::Json| -> Result<()> {
+        zip.start_file(nombre, opciones)?;
+        zip.write_all(&valor.json()?)?;
+        Ok(())
+    };
+    parte(MANIFEST, &proyecto.manifest)?;
+    parte(DOCUMENTO, &proyecto.documento)?;
+    parte(ANALISIS, &proyecto.analisis)?;
+    parte(CONFIGURACION, &proyecto.exclusiones)?;
+    // Se guarda para que otras herramientas lo lean sin recalcular; al abrir se recalcula.
+    parte(RESULTADO, &proyecto.resultado())?;
+    parte(FUENTES, &proyecto.fuentes)?;
+    parte(FRAGMENTOS, &proyecto.fragmentos)?;
+    zip.finish()?;
+    Ok(buf.into_inner())
+}
+
+/// Lee un proyecto desde los bytes de un archivo `.huella`.
+pub fn desde_bytes(bytes: &[u8]) -> Result<Proyecto> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
+    let manifest: crate::Manifest = leer(&mut zip, MANIFEST)?;
+    if manifest.formato > FORMATO {
+        return Err(Error::FormatoNuevo(manifest.formato, FORMATO));
+    }
+    Ok(Proyecto {
+        documento: leer(&mut zip, DOCUMENTO)?,
+        analisis: leer(&mut zip, ANALISIS)?,
+        exclusiones: leer(&mut zip, CONFIGURACION)?,
+        fuentes: leer(&mut zip, FUENTES)?,
+        fragmentos: leer(&mut zip, FRAGMENTOS)?,
+        manifest,
+    })
+}
+
+fn leer<T: DeserializeOwned>(zip: &mut zip::ZipArchive<Cursor<&[u8]>>, nombre: &str) -> Result<T> {
+    let mut parte = zip
+        .by_name(nombre)
+        .map_err(|_| Error::Danado(format!("falta {nombre}")))?;
+    let mut bytes = Vec::new();
+    parte.read_to_end(&mut bytes)?;
+    serde_json::from_slice(&bytes).map_err(|e| Error::Danado(format!("{nombre}: {e}")))
+}
+
+/// Serialización a JSON detrás de un `dyn`, para escribir partes de distinto tipo.
+mod erased {
+    pub trait Json {
+        fn json(&self) -> serde_json::Result<Vec<u8>>;
+    }
+
+    impl<T: super::Serialize> Json for T {
+        fn json(&self) -> serde_json::Result<Vec<u8>> {
+            serde_json::to_vec(self)
+        }
+    }
+}

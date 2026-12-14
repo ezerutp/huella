@@ -45,18 +45,39 @@ huella leer proyecto.pdf --salida bloques    # cada párrafo con su página, tip
 huella leer proyecto.pdf --salida json       # el documento completo en JSON
 ```
 
-Compararlo contra una carpeta de tesis o artículos descargados (DOCX, PDF o TXT):
+Analizarlo contra una carpeta de tesis o artículos descargados (DOCX, PDF o TXT):
 
 ```sh
-huella comparar proyecto.docx --contra fuentes/ --excluir-bibliografia
-huella comparar proyecto.docx --contra fuentes/ --excluir-citas --excluir-bibliografia --min-palabras 8
+huella analizar proyecto.docx --contra fuentes/
+huella analizar proyecto.docx --contra fuentes/ --excluir-citas --excluir-bibliografia --min-palabras 8
+huella analizar proyecto.docx --contra fuentes/ --recomendadas --json
 ```
 
-Muestra el índice de similitud y las fuentes que más aportan. Cada palabra se atribuye a una
-sola fuente, como en Turnitin.
+Muestra el índice de similitud, el desglose por tipo de fuente y las fuentes que más aportan.
+Cada palabra se atribuye a una sola fuente, como en Turnitin.
+
+Para ver el reporte completo o guardarlo:
+
+```sh
+huella analizar proyecto.docx --contra fuentes/ \
+    --html reporte.html --pdf reporte.pdf --guardar analisis.huella
+```
+
+- `reporte.html` es un solo archivo que se abre en el navegador, sin conexión: el texto
+  resaltado con el color y el número de cada fuente, la lista de fuentes, el porcentaje por
+  sección y, al hacer clic en un resaltado, el fragmento de la fuente al lado.
+- `reporte.pdf` tiene una portada con el índice, las fuentes y las secciones, y luego el texto
+  resaltado.
+- `analisis.huella` guarda el análisis completo. Se reabre en cualquier equipo sin las fuentes,
+  y con otras exclusiones se recalcula al instante:
+
+```sh
+huella abrir analisis.huella
+huella abrir analisis.huella --recomendadas --html reporte.html
+```
 
 Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
-extractor interno (`--pdf interno`).
+extractor interno (`--motor-pdf interno`).
 
 ## Estructura
 
