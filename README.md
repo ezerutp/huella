@@ -35,6 +35,19 @@ cargo build --release
 ./target/release/huella --version
 ```
 
+## Uso
+
+Por ahora la línea de comandos solo lee documentos y muestra lo que detecta en ellos:
+
+```sh
+huella leer proyecto.docx                    # páginas, palabras, citas, bibliografía y avisos
+huella leer proyecto.pdf --salida bloques    # cada párrafo con su página, tipo y región
+huella leer proyecto.pdf --salida json       # el documento completo en JSON
+```
+
+Para PDF usa `pdftotext` (de Poppler) si está instalado, que da mejores resultados; si no, el
+extractor interno (`--pdf interno`).
+
 ## Estructura
 
 | Crate | Responsabilidad |

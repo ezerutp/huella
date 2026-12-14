@@ -12,6 +12,9 @@ name = "huella"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
+huella-texto.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
