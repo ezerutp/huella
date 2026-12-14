@@ -25,7 +25,7 @@ mod repositorios;
 use std::path::PathBuf;
 
 pub use almacen::{
-    Agregado, Almacen, Candidato, Estado, MetaDocumento, Resumen, ResumenRepositorio,
+    Agregado, Almacen, Candidato, Estado, MetaDocumento, Resumen, ResumenRepositorio, dominio,
 };
 pub use cosecha::{Evento, OpcionesCosecha, cosechar};
 pub use error::{Error, Result};

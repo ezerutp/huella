@@ -4,6 +4,7 @@
 #![allow(clippy::doc_markdown)]
 
 mod analizar;
+mod calibrar;
 mod corpus;
 mod leer;
 
@@ -62,6 +63,8 @@ enum Comando {
         #[arg(long, value_name = "ARCHIVO")]
         guardar: Option<PathBuf>,
     },
+    /// Compara Huella con informes de Turnitin (archivos de herramientas/turnitin.py).
+    Calibrar(ArgsCalibrar),
     /// Corpus local de tesis y artículos: cosecha, estado y pausa.
     Corpus {
         /// Archivo del corpus (por defecto, HUELLA_CORPUS o la carpeta de datos del usuario).
@@ -132,6 +135,45 @@ enum AccionCorpus {
     Repositorios,
     /// Deja el índice en un solo bloque ordenado (se hace solo al terminar una cosecha).
     Optimizar,
+}
+
+#[derive(Debug, Args)]
+struct ArgsCalibrar {
+    /// Archivos de referencia (JSON). El documento se busca junto a cada uno.
+    #[arg(required = true)]
+    referencias: Vec<PathBuf>,
+    /// `corpus`, un archivo .sqlite de corpus o una carpeta con fuentes.
+    #[arg(long, default_value = "corpus")]
+    contra: PathBuf,
+    /// Fuentes candidatas del corpus que se comparan en detalle.
+    #[arg(long, default_value_t = 300, value_name = "N")]
+    max_fuentes: usize,
+    /// Palabras por shingle.
+    #[arg(long)]
+    k: Option<usize>,
+    /// Ventana del winnowing.
+    #[arg(long)]
+    w: Option<usize>,
+    /// Palabras distintas toleradas dentro de una coincidencia.
+    #[arg(long)]
+    hueco: Option<usize>,
+    /// No contar coincidencias de menos palabras que estas.
+    #[arg(long, default_value_t = 0, value_name = "N")]
+    min_palabras: usize,
+    /// Frases que están en más fuentes que estas no inician una coincidencia (0 = sin límite).
+    #[arg(long)]
+    comun: Option<usize>,
+    /// Prueba una grilla de valores de k, w y frases comunes y los ordena por F1.
+    #[arg(long)]
+    barrido: bool,
+    /// Resultado en JSON.
+    #[arg(long)]
+    json: bool,
+    /// Guarda la diferencia media para que `analizar` estime el índice de Turnitin.
+    #[arg(long, conflicts_with = "barrido")]
+    guardar: bool,
+    #[arg(long, value_enum, default_value_t = Pdf::Auto)]
+    motor_pdf: Pdf,
 }
 
 #[derive(Debug, Args)]
@@ -245,6 +287,7 @@ fn main() -> ExitCode {
             max_fuentes,
         )
         .and_then(|p| entregar(&p, &salidas, guardar.as_deref())),
+        Comando::Calibrar(args) => calibrar_accion(&args),
         Comando::Corpus { base, accion } => {
             let base = base.unwrap_or_else(huella_corpus::ruta_por_defecto);
             corpus_accion(&base, accion)
@@ -347,6 +390,44 @@ fn corpus_accion(base: &Path, accion: AccionCorpus) -> Result<(), String> {
     }
 }
 
+fn calibrar_accion(args: &ArgsCalibrar) -> Result<(), String> {
+    let base = huella_motor::Configuracion::default();
+    let ajustes = if args.barrido {
+        calibrar::barrido()
+    } else {
+        vec![calibrar::Ajuste {
+            configuracion: huella_motor::Configuracion {
+                k: args.k.unwrap_or(base.k),
+                w: args.w.unwrap_or(base.w),
+                hueco: args.hueco.unwrap_or(base.hueco),
+                comun: args.comun.unwrap_or(base.comun),
+            },
+            min_palabras: args.min_palabras,
+        }]
+    };
+    let filas = calibrar::ejecutar(
+        &args.referencias,
+        &analizar::destino(&args.contra),
+        args.motor_pdf.opciones(),
+        args.max_fuentes,
+        &ajustes,
+    )?;
+    if args.json {
+        escribir(&calibrar::json(&filas));
+    } else if args.barrido {
+        escribir(&calibrar::tabla(&filas));
+    } else if let Some(f) = filas.first() {
+        escribir(&calibrar::detalle(f));
+    }
+    if args.guardar
+        && let Some(f) = filas.first()
+    {
+        let ruta = calibrar::guardar_estimacion(f)?;
+        eprintln!("huella: diferencia guardada en {}", ruta.display());
+    }
+    Ok(())
+}
+
 /// Muestra el resultado y escribe los archivos pedidos.
 fn entregar(
     proyecto: &Proyecto,
@@ -372,6 +453,9 @@ fn entregar(
         escribir(&format!("{}\n", huella_reporte::resumen_json(proyecto)));
     } else {
         escribir(&huella_reporte::resumen(proyecto, salidas.mostrar));
+        if let Some(linea) = calibrar::linea_estimacion(proyecto.resultado().porcentaje()) {
+            escribir(&linea);
+        }
     }
     Ok(())
 }
